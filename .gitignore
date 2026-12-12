@@ -1,0 +1,30 @@
+# Build output
+/bin/
+/dist/
+/chronokey
+*.test
+*.out
+coverage.*
+
+# Local data (Pebble stores, SQLite, RDB/AOF files)
+/data/
+*.db
+*.rdb
+*.aof
+
+# Secrets: never commit these
+.env
+.env.*
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*
+
+# Frontend (from week 3)
+node_modules/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store

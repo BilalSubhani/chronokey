@@ -1,0 +1,19 @@
+# Decision records
+
+Each file records one decision: the context, what we chose, the alternatives
+and why they lost, and the consequences. Records are never edited to change a
+decision; a new record supersedes the old one.
+
+Copy [template.md](template.md) and use the next number.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-decisions.md) | Record decisions as numbered Markdown files | Accepted |
+| [0002](0002-go-for-the-backend.md) | Go for the backend, shipped as one binary | Accepted |
+| [0003](0003-public-monorepo-plus-private-infra.md) | Public monorepo plus private infra repo | Accepted |
+| [0004](0004-apache-2-license.md) | Apache-2.0 license | Accepted |
+| [0005](0005-shadow-valkey-computes-values.md) | A shadow Valkey computes values | Accepted |
+
+Still to record, each when its milestone starts: Pebble for history, SQLite for
+settings, the frontend stack, Astro Starlight docs, supported targets, security
+defaults, testing, CI/CD, Caddy, demo hosting.
