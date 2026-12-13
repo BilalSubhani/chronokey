@@ -90,8 +90,12 @@ export const api = {
 
   keys: (p: { db: number; match: string; after?: string; limit?: number }) =>
     call<{ keys: KeyInfo[]; more: boolean; next?: string }>(`/api/keys?${qs(p)}`),
-  history: (db: number, key: string, limit = 1000) =>
-    call<{ changes: Change[] }>(`${keyPath(key)}/history?${qs({ db, limit })}`),
+  // history returns up to limit changes: the latest, or a window around a
+  // position.
+  history: (db: number, key: string, around?: number, limit = 1000) =>
+    call<{ changes: Change[] }>(
+      `${keyPath(key)}/history?${qs({ db, limit, ...(around === undefined ? { latest: 1 } : { around }) })}`,
+    ),
   at: (db: number, key: string, pos: number) =>
     call<{ value: Value }>(`${keyPath(key)}/at?${qs({ db, pos })}`),
   changes: (p: { db?: number; match?: string; before?: number; limit?: number }) =>

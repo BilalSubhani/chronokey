@@ -1,14 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { login } from "./login";
 
-const token = process.env.CHRONOKEY_API_TOKEN ?? "";
 const shots = process.env.CHRONOKEY_E2E_OUT ?? "test-results";
-
-async function login(page: Page) {
-  await page.goto("/");
-  await page.getByLabel("API token").fill(token);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("navigation", { name: "Views" })).toBeVisible();
-}
 
 test("a wrong token is refused", async ({ page }) => {
   await page.goto("/");

@@ -3,8 +3,13 @@ import { api, Unauthorized } from "./api";
 import { href, useRoute } from "./router";
 import { Login } from "./Login";
 import { KeysView } from "./KeysView";
+import { ChangesView, LiveView } from "./Feed";
 
-const views = [{ id: "keys", label: "Keys" }];
+const views = [
+  { id: "keys", label: "Keys" },
+  { id: "changes", label: "Changes" },
+  { id: "live", label: "Live" },
+];
 
 export function App() {
   const qc = useQueryClient();
@@ -39,7 +44,7 @@ export function App() {
           <button className="button" onClick={logout}>Log out</button>
         </div>
       </header>
-      <KeysView />
+      {route.view === "changes" ? <ChangesView /> : route.view === "live" ? <LiveView /> : <KeysView />}
     </div>
   );
 }

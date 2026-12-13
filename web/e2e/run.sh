@@ -14,13 +14,14 @@ CLI="docker compose -f dev/compose.yaml exec -T primary valkey-cli"
 WORK=$(mktemp -d)
 PORT=7391
 SERVE_PID=
-trap '[ -n "$SERVE_PID" ] && kill $SERVE_PID 2>/dev/null; rm -rf "$WORK"' EXIT
+WRITER_PID=
+trap '[ -n "$WRITER_PID" ] && kill $WRITER_PID 2>/dev/null; [ -n "$SERVE_PID" ] && kill $SERVE_PID 2>/dev/null; rm -rf "$WORK"' EXIT
 
 (cd web && pnpm install --frozen-lockfile --silent && pnpm build >/dev/null)
 go build -o "$WORK/chronokey" ./cmd/chronokey
 
 # Start from nothing, before recording, so the deletes aren't in history.
-$CLI DEL session:8812 user:42:profile leaderboard >/dev/null
+$CLI DEL session:8812 user:42:profile leaderboard live:tick >/dev/null
 
 "$WORK/chronokey" serve -data "$WORK/data" -listen 127.0.0.1:$PORT 2>"$WORK/serve.log" &
 SERVE_PID=$!
@@ -39,6 +40,10 @@ $CLI SET user:42:profile '{"name":"Ada","plan":"free","seats":1}' >/dev/null; sl
 $CLI SET user:42:profile '{"name":"Ada","plan":"team","seats":5}' >/dev/null
 $CLI ZADD leaderboard 120 ada 90 linus >/dev/null; $CLI ZINCRBY leaderboard 50 linus >/dev/null
 sleep 1
+
+# A steady trickle for the live view, stopped on exit.
+(while :; do $CLI INCR live:tick >/dev/null; sleep 0.3; done) &
+WRITER_PID=$!
 
 V=$(cd web && node -p 'require("@playwright/test/package.json").version')
 docker run --rm --network host --ipc host -u "$(id -u):$(id -g)" -e HOME=/tmp \
