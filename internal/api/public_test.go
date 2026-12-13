@@ -58,3 +58,21 @@ func TestNotPublicByDefault(t *testing.T) {
 		t.Errorf("read without login: %d, want 401", code)
 	}
 }
+
+func TestHealth(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := New(st, reconstruct.New(st, "127.0.0.1:1", "", ""), "secret-token", slog.New(slog.DiscardHandler))
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	if code, _ := get(t, srv.URL+"/api/health", ""); code != http.StatusServiceUnavailable {
+		t.Errorf("before sync: %d, want 503", code)
+	}
+	s.Synced()
+	if code, body := get(t, srv.URL+"/api/health", ""); code != http.StatusOK || body["status"] != "ok" {
+		t.Errorf("after sync: %d %v", code, body)
+	}
+}

@@ -47,6 +47,7 @@ const usage = `Usage:
   chronokey get [flags] <key>       a key's value at a moment (asks a running serve)
   chronokey tail [flags]            follow a primary and print changes as JSON
   chronokey restore [flags] <key>   put a key (or -match pattern) back to a moment
+  chronokey health [-api addr]      exit 0 if a running serve is up and synced
   chronokey version                 print the version
 
 Run "chronokey <command> -h" for the flags of a command.
@@ -85,6 +86,8 @@ func main() {
 		err = runTail(os.Args[2:])
 	case "restore":
 		err = runRestore(os.Args[2:])
+	case "health":
+		err = runHealth(os.Args[2:])
 	case "version", "-version", "--version":
 		fmt.Println("chronokey", version)
 	default:
@@ -210,6 +213,7 @@ func runServe(args []string) error {
 		MaxValue:        int(*maxValue),
 		Retention:       retain.config(),
 		Paused:          monitor.Paused,
+		OnSync:          func(repl.SyncResult) { apiServer.Synced() },
 		Logger:          log,
 	})
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -464,6 +468,25 @@ func (c *apiClient) do(req *http.Request, out any) error {
 		return fmt.Errorf("API returned %s", resp.Status)
 	}
 	return json.Unmarshal(body, out)
+}
+
+// runHealth checks GET /api/health, for container health checks: the
+// image has no shell or curl.
+func runHealth(args []string) error {
+	fs := flag.NewFlagSet("health", flag.ExitOnError)
+	apiAddr := fs.String("api", "127.0.0.1:7379", "address of a running chronokey serve")
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get("http://" + *apiAddr + "/api/health")
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("not ready: %s", resp.Status)
+	}
+	return nil
 }
 
 func keyArg(fs *flag.FlagSet) (string, error) {

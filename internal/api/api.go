@@ -8,6 +8,7 @@
 //	GET    /api/heatmap?db=&match=&from=&to=&buckets=&top=
 //	GET    /api/stream?db=&match=&after=  (server-sent events)
 //	GET    /api/status                    (disk usage, whether restore is on)
+//	GET    /api/health                    (no auth; 200 once synced, else 503)
 //	GET    /api/restore                   ({"enabled": bool})
 //	POST   /api/restore/preview           ({"db", "key" or "match", "t" or "pos"})
 //	POST   /api/restore                   ({"plan", "restore_token"})
@@ -30,6 +31,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/BilalSubhani/chronokey/internal/disk"
@@ -50,6 +52,8 @@ type Server struct {
 	restoreToken string
 
 	disk *disk.Monitor // nil: not watched
+
+	synced atomic.Bool // the first sync with the primary has finished
 
 	public  bool          // reads need no login (public demo)
 	streams chan struct{} // nil: no limit on live streams
@@ -75,6 +79,20 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		out["disk"] = s.disk.Status()
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// Synced marks the first sync with the primary as done: GET /api/health
+// then answers 200.
+func (s *Server) Synced() { s.synced.Store(true) }
+
+// health is for load balancers and container health checks. It needs no
+// auth and says nothing beyond whether recording has started.
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	if !s.synced.Load() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "starting"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // New returns a Server. token must not be empty.
@@ -104,7 +122,8 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/session", s.login) // the only call without auth
+	mux.HandleFunc("POST /api/session", s.login) // these two need no auth
+	mux.HandleFunc("GET /api/health", s.health)
 	mux.Handle("/api/", s.auth(api))
 	return mux
 }
