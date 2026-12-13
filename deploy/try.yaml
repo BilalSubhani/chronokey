@@ -1,0 +1,29 @@
+# Try Chronokey with nothing else: adds a throwaway primary and the demo
+# shop writing ~300 changes a second to it.
+#
+#   docker compose -f deploy/compose.yaml -f deploy/try.yaml up -d
+#
+# Then open http://127.0.0.1:7379 and log in with the token from
+#   docker compose -f deploy/compose.yaml exec chronokey chronokey token
+services:
+  chronokey:
+    environment:
+      CHRONOKEY_PRIMARY: primary:6379
+      CHRONOKEY_USER: ""   # the throwaway primary's default user
+    depends_on:
+      primary: { condition: service_healthy }
+
+  primary:
+    image: valkey/valkey:8.1
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  demo:
+    image: ghcr.io/bilalsubhani/chronokey-demo:${CHRONOKEY_VERSION:-latest}
+    build: { context: .., target: demo }
+    command: ["-addr", "primary:6379", "-rate", "100"]
+    depends_on:
+      chronokey: { condition: service_healthy }

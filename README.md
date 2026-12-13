@@ -22,6 +22,21 @@ ACL SETUSER chronokey on >PASSWORD +psync +replconf +ping +command|info
 
 ## Try it
 
+The quickest way is Docker: this starts Chronokey, a throwaway primary
+and a demo shop writing about 300 changes a second to it.
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/try.yaml up -d
+docker compose -f deploy/compose.yaml exec chronokey chronokey token
+```
+
+Open http://127.0.0.1:7379 and log in with the token. To record your own
+primary, copy `deploy/.env.example` to `deploy/.env`, fill it in, and
+start `deploy/compose.yaml` alone. The shadow holds a full copy of the
+primary, so the host needs about as much memory as the primary uses.
+
+### Without Docker
+
 Chronokey needs three Valkey instances besides your primary: the primary
 itself, a **shadow** (an empty, dedicated Valkey that Chronokey keeps
 identical to the primary) and a **scratch** (Valkey 8.1+ with
