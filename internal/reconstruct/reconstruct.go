@@ -224,6 +224,10 @@ func (r *Rebuilder) At(ctx context.Context, db int, key string, pos int64) (Valu
 // checkpoint's value at pos. A key first created after pos rebuilds as
 // absent this way.
 func (r *Rebuilder) unchangedUntil(db int, key string, pos int64) (store.Checkpoint, error) {
+	if pos < r.st.Trimmed() {
+		// Retention may have removed changes from there on.
+		return store.Checkpoint{}, ErrNoHistory
+	}
 	cp, err := r.st.CheckpointAfter(db, key, pos)
 	if errors.Is(err, store.ErrNotFound) {
 		return cp, ErrNoHistory

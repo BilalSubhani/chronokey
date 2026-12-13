@@ -110,6 +110,8 @@ func runServe(args []string) error {
 	var track, skip patterns
 	fs.Var(&track, "track", "record only keys matching this pattern (repeat for more; default: every key)")
 	fs.Var(&skip, "skip", "don't record keys matching this pattern (repeat for more; wins over -track)")
+	retain := &retention{keep: 7 * 24 * time.Hour}
+	fs.Var(retain, "retain", "how long to keep history: 7d (default), 12h, forever; or per pattern, first match wins: 'session:*=30d' (repeat for more)")
 	maxValue := sizeFlag(fs, "max-value", 1<<20, "keep at most this much per change or value (512KiB, 1MiB, 0 for no cap); above it only the size and a hash are kept")
 	restoreOn := fs.Bool("restore", false, "allow restoring keys on the primary (needs CHRONOKEY_RESTORE_PASSWORD; see docs/decisions/0018-restore.md)")
 	restoreUser := fs.String("restore-user", "chronokey-restore", "ACL user for restore writes")
@@ -183,6 +185,7 @@ func runServe(args []string) error {
 		CheckpointEvery: *every,
 		Record:          capture.KeyFilter(track, skip),
 		MaxValue:        int(*maxValue),
+		Retention:       retain.config(),
 		Logger:          log,
 	})
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -225,6 +228,61 @@ func parseSize(v string) (int64, error) {
 		return 0, fmt.Errorf("bad size %q: want a number with an optional unit like 512KiB or 1MiB", orig)
 	}
 	return n * mult, nil
+}
+
+// retention is the -retain flag: a default period and per-pattern rules.
+type retention struct {
+	keep  time.Duration
+	rules []capture.RetentionRule
+}
+
+func (r *retention) String() string { return "" }
+func (r *retention) Set(v string) error {
+	pattern, period, isRule := strings.Cut(v, "=")
+	if !isRule {
+		period = v
+	}
+	d, err := parsePeriod(period)
+	if err != nil {
+		return err
+	}
+	if isRule {
+		if pattern == "" {
+			return errors.New("empty pattern before =")
+		}
+		r.rules = append(r.rules, capture.RetentionRule{Pattern: pattern, Keep: d})
+	} else {
+		r.keep = d
+	}
+	return nil
+}
+
+// config returns nil when everything is kept forever.
+func (r *retention) config() *capture.Retention {
+	if r.keep == 0 && len(r.rules) == 0 {
+		return nil
+	}
+	return &capture.Retention{Keep: r.keep, Rules: r.rules}
+}
+
+// parsePeriod accepts Go durations (12h, 90m), days (7d) and "forever"
+// or 0 (no limit).
+func parsePeriod(s string) (time.Duration, error) {
+	if s == "forever" || s == "0" {
+		return 0, nil
+	}
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil || n <= 0 {
+			return 0, fmt.Errorf("bad period %q: want 7d, 12h, 90m or forever", s)
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("bad period %q: want 7d, 12h, 90m or forever", s)
+	}
+	return d, nil
 }
 
 // patterns is a repeatable flag of key patterns.

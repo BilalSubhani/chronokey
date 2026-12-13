@@ -28,6 +28,7 @@ Copy [template.md](template.md) and use the next number.
 | [0018](0018-restore.md) | Restore: preview, then an all-or-nothing write to the primary | Accepted |
 | [0019](0019-key-filters.md) | Key filters: decided when recording, set by flags | Accepted |
 | [0020](0020-value-size-cap.md) | Value size cap: keep the size and a hash above it | Accepted |
+| [0021](0021-retention.md) | Retention: a background sweep that keeps later moments exact | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,

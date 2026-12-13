@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/BilalSubhani/chronokey/internal/glob"
@@ -61,6 +62,12 @@ type recorder struct {
 
 	batch *store.Batch
 
+	// mu is held from the start of a flush until its commit, so the
+	// retention sweep never sees (or deletes under) half-recorded units.
+	// held is only touched by the capture goroutine.
+	mu   sync.Mutex
+	held bool
+
 	queue []queuedUnit // units waiting to be forwarded and recorded
 	raw   []byte       // their bytes
 }
@@ -84,6 +91,8 @@ func (r *recorder) synced(res repl.SyncResult, first bool) error {
 	if !res.Full {
 		return nil
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.shift = max(0, r.lastPos+1-res.Offset)
 	reason := "full resync after reconnect: changes while disconnected are missing"
 	if first {
@@ -183,6 +192,7 @@ func (r *recorder) add(changes []parse.Change, prevSafe, off int64, raw []byte) 
 // segment of its own (it invalidates every key's checkpoint, which changes
 // which keys need one).
 func (r *recorder) flush(shadow *repl.Downstream, ctl *repl.Client) error {
+	r.hold()
 	defer func() { r.queue, r.raw = r.queue[:0], r.raw[:0] }()
 	for i := 0; i < len(r.queue); {
 		j := i + 1
@@ -320,8 +330,30 @@ func txnPos(r *recorder, txn int64) int64 {
 	return r.pos(txn)
 }
 
-// commit writes the pending batch.
+func (r *recorder) hold() {
+	if !r.held {
+		r.mu.Lock()
+		r.held = true
+	}
+}
+
+func (r *recorder) release() {
+	if r.held {
+		r.held = false
+		r.mu.Unlock()
+	}
+}
+
+// forget drops what the recorder knows about a key whose history the
+// retention sweep removed: its next change needs a new checkpoint. The
+// caller holds mu.
+func (r *recorder) forget(k store.KeyRef) {
+	delete(r.sinceCheckpoint, dbKey{k.DB, k.Key})
+}
+
+// commit writes the pending batch and ends the flush.
 func (r *recorder) commit() error {
+	defer r.release()
 	if r.batch == nil || r.batch.Empty() {
 		return nil
 	}

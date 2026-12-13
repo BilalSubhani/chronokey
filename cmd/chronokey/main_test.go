@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParseSize(t *testing.T) {
 	for in, want := range map[string]int64{
@@ -14,6 +17,28 @@ func TestParseSize(t *testing.T) {
 	for _, in := range []string{"", "MiB", "-1", "1XB", "1.5MiB", "99999999999GiB"} {
 		if _, err := parseSize(in); err == nil {
 			t.Errorf("%q: no error", in)
+		}
+	}
+}
+
+func TestRetainFlag(t *testing.T) {
+	r := &retention{keep: 7 * 24 * time.Hour}
+	for _, v := range []string{"session:*=30d", "cache:*=forever", "12h"} {
+		if err := r.Set(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := r.config()
+	if c.Keep != 12*time.Hour || len(c.Rules) != 2 || c.Rules[0].Keep != 30*24*time.Hour || c.Rules[1].Keep != 0 {
+		t.Errorf("%+v", c)
+	}
+	forever := &retention{}
+	if forever.Set("forever"); forever.config() != nil {
+		t.Error("forever with no rules should turn retention off")
+	}
+	for _, bad := range []string{"", "7", "x=", "=7d", "-1h", "0d", "soon"} {
+		if err := (&retention{}).Set(bad); err == nil {
+			t.Errorf("%q: no error", bad)
 		}
 	}
 }

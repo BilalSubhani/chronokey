@@ -40,6 +40,9 @@ type Config struct {
 	// in bytes (0: no cap). A command with larger arguments is stored
 	// without them, and a larger value keeps only its size and hash.
 	MaxValue int
+	// Retention, if set, removes history older than it says, in the
+	// background.
+	Retention *Retention
 
 	// OnSync, if set, is called after every successful PSYNC: once at the
 	// start and again after each reconnect.
@@ -112,6 +115,16 @@ func Run(ctx context.Context, cfg Config) error {
 			return err
 		}
 		st.rec = rec
+		if cfg.Retention != nil {
+			sctx, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				sweeper(sctx, cfg.Store, rec, cfg.Retention, log)
+			}()
+			// The caller may close the store once Run returns.
+			defer func() { stop(); <-done }()
+		}
 	}
 	defer func() {
 		if st.shadow != nil {
