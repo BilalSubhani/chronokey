@@ -42,8 +42,15 @@ type Checkpoint struct {
 	Key      string
 	Exists   bool
 	ExpireAt int64  // absolute Unix milliseconds; -1 for no expiry
-	Dump     []byte // DUMP payload; empty if !Exists
+	Dump     []byte // DUMP payload; empty if !Exists or the value was too large
+	// Size and Hash describe a value too large to keep (see the recorder's
+	// size cap): the DUMP payload's length and SHA-256. Hash is nil otherwise.
+	Size int64
+	Hash []byte
 }
+
+// TooLarge reports whether only the size and hash of the value were kept.
+func (cp Checkpoint) TooLarge() bool { return cp.Exists && cp.Hash != nil }
 
 // BarrierKind says what a barrier does to the keys it covers.
 type BarrierKind byte
@@ -170,6 +177,12 @@ func (b *Batch) AddCheckpoint(cp Checkpoint) {
 	e.uvarint(boolU(cp.Exists))
 	e.varint(cp.ExpireAt)
 	e.bytes(cp.Dump)
+	if cp.Hash != nil {
+		// Optional trailing fields: checkpoints written before they existed
+		// simply end after the dump.
+		e.uvarint(uint64(cp.Size))
+		e.bytes(cp.Hash)
+	}
 	b.set(perKey(prefixCheckpoint, cp.DB, cp.Key, cp.Offset), e.b)
 }
 
@@ -366,6 +379,10 @@ func decodeCheckpoint(db int, key string, k, v []byte) (Checkpoint, error) {
 	cp.Exists = d.uvarint() == 1
 	cp.ExpireAt = d.varint()
 	cp.Dump = d.bytes()
+	if d.err == nil && len(d.b) > 0 {
+		cp.Size = int64(d.uvarint())
+		cp.Hash = d.bytes()
+	}
 	return cp, d.done("checkpoint")
 }
 

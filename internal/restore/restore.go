@@ -136,7 +136,8 @@ func (r *Restorer) Preview(ctx context.Context, req Request) (*Plan, error) {
 	for i := range p.Items {
 		it := &p.Items[i]
 		v, err := r.rb.At(ctx, req.DB, it.Key, req.Position)
-		if errors.Is(err, reconstruct.ErrNoHistory) || errors.Is(err, reconstruct.ErrInterrupted) {
+		if errors.Is(err, reconstruct.ErrNoHistory) || errors.Is(err, reconstruct.ErrInterrupted) ||
+			errors.Is(err, reconstruct.ErrTooLarge) {
 			it.Action, it.Reason = Skip, err.Error()
 			continue
 		}
