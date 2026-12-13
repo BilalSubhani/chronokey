@@ -6,7 +6,12 @@
 # dev/.env. Usage: bench/overhead.sh [requests] [runs]
 #
 # Reports throughput and latency per command, how long Chronokey takes to
-# catch up after the burst, and store bytes per change.
+# catch up after the burst, and store bytes per change. Also measures a
+# plain Valkey replica the same way, as the fair point of comparison.
+#
+# On a machine with enough cores, pin each part to its own so they don't
+# compete (see bench/README.md):
+#   PRIMARY_CPUS=0-1 CHRONOKEY_CPUS=2-4 BENCH_CPUS=5-7 bench/overhead.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,10 +24,20 @@ TESTS=set,incr,lpush,hset
 set -a; . dev/.env; set +a
 DC="docker compose -f dev/compose.yaml"
 CLI="$DC exec -T primary valkey-cli"
+PRIMARY_CPUS=${PRIMARY_CPUS:-}
+CHRONOKEY_CPUS=${CHRONOKEY_CPUS:-}
+BENCH_CPUS=${BENCH_CPUS:-}
+if [ -n "$PRIMARY_CPUS" ]; then
+  docker update --cpuset-cpus "$PRIMARY_CPUS" chronokey-dev-primary-1 >/dev/null
+fi
+if [ -n "$CHRONOKEY_CPUS" ]; then
+  docker update --cpuset-cpus "$CHRONOKEY_CPUS" chronokey-dev-shadow-1 chronokey-dev-scratch-1 >/dev/null
+fi
 WORK=$(mktemp -d)
 cleanup() {
   status=$?
   kill $SERVE_PID 2>/dev/null || true
+  docker stop chronokey-bench-replica >/dev/null 2>&1 || true
   if [ $status -ne 0 ] && [ -f "$WORK/serve.log" ]; then
     echo "failed; last lines of the chronokey log:" >&2
     tail -20 "$WORK/serve.log" >&2
@@ -35,7 +50,9 @@ SERVE_PID=
 go build -o "$WORK/chronokey" ./cmd/chronokey
 
 bench() { # prints CSV lines: "test","rps","avg","min","p50","p95","p99","max"
-  $DC exec -T primary valkey-benchmark -h 127.0.0.1 -p 6379 \
+  # Its own container, so it doesn't share the primary's cores.
+  docker run --rm --network host ${BENCH_CPUS:+--cpuset-cpus "$BENCH_CPUS"} valkey/valkey:8.1 \
+    valkey-benchmark -h 127.0.0.1 -p 6379 \
     -t "$TESTS" -n "$REQUESTS" -c "$CLIENTS" -r "$KEYSPACE" --csv 2>/dev/null | tail -n +2
 }
 
@@ -61,9 +78,21 @@ summary() { # $1 = label -> "test rps p50 p99" medians per test
 echo "baseline: $RUNS runs without Chronokey" >&2
 run_set base
 
+# A plain replica on Chronokey's cores: what any replica costs the primary.
+echo "replica: $RUNS runs with a plain Valkey replica" >&2
+docker run -d --rm --name chronokey-bench-replica --network host \
+  ${CHRONOKEY_CPUS:+--cpuset-cpus "$CHRONOKEY_CPUS"} valkey/valkey:8.1 \
+  valkey-server --port 6399 --bind 127.0.0.1 --save "" --appendonly no \
+  --replicaof 127.0.0.1 6379 --masteruser chronokey --masterauth "$CHRONOKEY_REPL_PASSWORD" >/dev/null
+until docker exec chronokey-bench-replica valkey-cli -p 6399 INFO replication | grep -q "master_link_status:up"; do sleep 0.2; done
+run_set repl
+docker stop chronokey-bench-replica >/dev/null
+
 echo "recording: $RUNS runs with chronokey serve" >&2
-CHRONOKEY_REPL_PASSWORD=$CHRONOKEY_REPL_PASSWORD "$WORK/chronokey" serve \
-  -data "$WORK/data" -listen 127.0.0.1:0 2>"$WORK/serve.log" &
+SERVE=("$WORK/chronokey" serve -data "$WORK/data" -listen 127.0.0.1:0)
+# taskset execs chronokey, so $! is chronokey itself.
+[ -n "$CHRONOKEY_CPUS" ] && SERVE=(taskset -c "$CHRONOKEY_CPUS" "${SERVE[@]}")
+CHRONOKEY_REPL_PASSWORD=$CHRONOKEY_REPL_PASSWORD "${SERVE[@]}" 2>"$WORK/serve.log" &
 SERVE_PID=$!
 until grep -q "synced with primary" "$WORK/serve.log"; do
   kill -0 $SERVE_PID 2>/dev/null || { cat "$WORK/serve.log" >&2; exit 1; }
@@ -96,11 +125,14 @@ changes=$((RUNS * REQUESTS * 4 + RUNS))   # 4 tests per run, plus FLUSHALLs
 echo
 echo "## Overhead: $REQUESTS requests x 4 commands, $CLIENTS clients, $KEYSPACE random keys, median of $RUNS runs"
 echo
-echo "| Command | Without (ops/s) | With (ops/s) | Change | p50 without / with (ms) | p99 without / with (ms) |"
-echo "|---|---|---|---|---|---|"
-paste -d' ' <(summary base) <(summary rec) | while read -r t r1 a1 b1 _ r2 a2 b2; do
-  pct=$(echo "scale=1; ($r2 - $r1) * 100 / $r1" | bc)
-  printf "| %s | %.0f | %.0f | %s%% | %s / %s | %s / %s |\n" "$t" "$r1" "$r2" "$pct" "$a1" "$a2" "$b1" "$b2"
+echo "Cores: primary ${PRIMARY_CPUS:-shared}, chronokey/replica ${CHRONOKEY_CPUS:-shared}, benchmark ${BENCH_CPUS:-shared} (of $(nproc))."
+echo
+echo "| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |"
+echo "|---|---|---|---|---|"
+paste -d' ' <(summary base) <(summary repl) <(summary rec) | while read -r t r1 _ b1 _ r2 _ b2 _ r3 _ b3; do
+  p2=$(echo "scale=1; ($r2 - $r1) * 100 / $r1" | bc)
+  p3=$(echo "scale=1; ($r3 - $r1) * 100 / $r1" | bc)
+  printf "| %s | %.0f | %.0f (%s%%) | %.0f (%s%%) | %s / %s / %s |\n" "$t" "$r1" "$r2" "$p2" "$r3" "$p3" "$b1" "$b2" "$b3"
 done
 echo
 echo "Catch-up after each burst (s, 1 s ACK granularity): ${catchup[*]}"
