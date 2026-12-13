@@ -51,6 +51,19 @@ value after each change and what that change did.
 
 `chronokey tail` prints every change as one JSON line without storing it.
 
+### Choosing what to record
+
+By default every key's history is kept. To keep less:
+
+```sh
+chronokey serve -track 'session:*' -track 'cart:*' -skip 'session:tmp:*' ...
+```
+
+`-track` records only matching keys; `-skip` leaves matching keys out and
+wins over `-track`. Both take Redis patterns and can repeat. The shadow
+still receives every write, so recorded keys stay exact even when a
+command also reads an unrecorded one.
+
 ## Restore
 
 Restore puts keys on the primary back to their value at an earlier moment.

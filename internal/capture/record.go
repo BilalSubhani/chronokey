@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/BilalSubhani/chronokey/internal/glob"
 	"github.com/BilalSubhani/chronokey/internal/parse"
 	"github.com/BilalSubhani/chronokey/internal/repl"
 	"github.com/BilalSubhani/chronokey/internal/store"
@@ -45,6 +46,7 @@ type dbKey struct {
 type recorder struct {
 	st    *store.Store
 	every int
+	keep  func(key string) bool // nil: every key
 
 	shift   int64
 	lastPos int64
@@ -60,7 +62,7 @@ type recorder struct {
 	raw   []byte       // their bytes
 }
 
-func newRecorder(st *store.Store, every int) (*recorder, error) {
+func newRecorder(st *store.Store, every int, keep func(string) bool) (*recorder, error) {
 	last, err := st.LastPosition()
 	if err != nil {
 		return nil, err
@@ -68,7 +70,7 @@ func newRecorder(st *store.Store, every int) (*recorder, error) {
 	if every <= 0 {
 		every = DefaultCheckpointEvery
 	}
-	return &recorder{st: st, every: every, lastPos: last, sinceCheckpoint: map[dbKey]int{}}, nil
+	return &recorder{st: st, every: every, keep: keep, lastPos: last, sinceCheckpoint: map[dbKey]int{}}, nil
 }
 
 func (r *recorder) pos(off int64) int64 { return off + r.shift }
@@ -103,12 +105,36 @@ type queuedUnit struct {
 	unknown        bool  // contains SWAPDB or an unlisted command
 }
 
+// filter drops keys that aren't recorded. A change left with no keys is
+// still kept for its barrier (FLUSHDB, SWAPDB, ...), and nothing is stored
+// for it otherwise. Arguments stay whole: replay needs them.
+func (r *recorder) filter(changes []parse.Change) []parse.Change {
+	out := changes[:0:0]
+	for _, c := range changes {
+		var keys []string
+		for _, k := range c.Keys {
+			if r.keep(k) {
+				keys = append(keys, k)
+			}
+		}
+		if len(keys) == 0 && len(c.Keys) > 0 && c.Scope == parse.ScopeKeys && !c.Unknown && c.Cmd != "SWAPDB" {
+			continue
+		}
+		c.Keys = keys
+		out = append(out, c)
+	}
+	return out
+}
+
 // maxQueue bounds how many units are batched before they are processed.
 const maxQueue = 1000
 
 // add queues a unit. raw is copied. Call flush when no more input is
 // waiting (or full reports true).
 func (r *recorder) add(changes []parse.Change, prevSafe, off int64, raw []byte) (full bool) {
+	if r.keep != nil {
+		changes = r.filter(changes)
+	}
 	u := queuedUnit{changes: changes, prevSafe: prevSafe, off: off, rawStart: len(r.raw), rawN: len(raw)}
 	for _, c := range changes {
 		if c.Unknown || c.Cmd == "SWAPDB" {
@@ -340,5 +366,31 @@ func waitShadow(ctl *repl.Client, off int64) error {
 		}
 		time.Sleep(delay)
 		delay = min(2*delay, time.Millisecond)
+	}
+}
+
+// KeyFilter returns a Config.Record function: a key is recorded if it
+// matches one of track (or track is empty) and none of skip. Patterns use
+// Redis glob syntax (session:*, user:?:cart). It returns nil, meaning
+// every key, if both are empty.
+func KeyFilter(track, skip []string) func(key string) bool {
+	if len(track) == 0 && len(skip) == 0 {
+		return nil
+	}
+	return func(key string) bool {
+		for _, p := range skip {
+			if glob.Match(p, key) {
+				return false
+			}
+		}
+		if len(track) == 0 {
+			return true
+		}
+		for _, p := range track {
+			if glob.Match(p, key) {
+				return true
+			}
+		}
+		return false
 	}
 }
