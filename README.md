@@ -98,6 +98,12 @@ CHRONOKEY_RETAIN="30d session:*=90d cache:*=1d" \
 CHRONOKEY_SKIP="ratelimit:*" chronokey serve
 ```
 
+### Health check
+
+`GET /api/health` needs no login and answers 200 once Chronokey has
+synced with the primary (503 before). `chronokey health` checks it and
+exits 0 or 1, for container health checks.
+
 ### Public demo mode
 
 `chronokey serve -public` lets anyone read the history without logging
