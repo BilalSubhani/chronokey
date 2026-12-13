@@ -45,14 +45,26 @@ The API listens on 127.0.0.1:7379 under `/api/` and needs a token. Unless
 `CHRONOKEY_API_TOKEN` is set, `serve` creates one in
 `chronokey-data/api-token` (owner-only), and the CLI reads it there.
 
+Open http://127.0.0.1:7379 for the web UI and log in with the same token.
+Pick a key, then drag along its timeline (or use the arrow keys) to see the
+value after each change and what that change did.
+
 `chronokey tail` prints every change as one JSON line without storing it.
 
 ## Build
 
 ```sh
+(cd web && pnpm install && pnpm build)   # the UI, embedded into the binary
 go build -o bin/chronokey ./cmd/chronokey
 ./bin/chronokey version
 ```
+
+Without the first step the binary still works; the UI page then says how
+to build it. For UI work, run `pnpm dev` in `web/` next to a running
+`chronokey serve`: Vite proxies `/api` to it.
+
+Browser tests: `web/e2e/run.sh` builds everything, starts `serve` against
+the dev servers, records known changes and runs Playwright in Docker.
 
 ## Development
 
