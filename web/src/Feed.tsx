@@ -11,7 +11,7 @@ function Filter({ match, setMatch, db, setDb, children }: {
   return (
     <div className="feed-filter">
       <label className="small muted">
-        Keys
+        Key pattern
         <input className="input mono" type="search" placeholder="*" value={match} spellCheck={false}
           autoComplete="off" onChange={(e) => setMatch(e.target.value)} />
       </label>
