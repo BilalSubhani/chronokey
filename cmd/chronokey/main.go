@@ -667,8 +667,8 @@ func shadowConfig(addr, listen, advertise string) *capture.ShadowConfig {
 		return nil
 	}
 	return &capture.ShadowConfig{
-		Addr:     addr,
-		Password: os.Getenv("CHRONOKEY_SHADOW_PASSWORD"),
+		Addr:      addr,
+		Password:  os.Getenv("CHRONOKEY_SHADOW_PASSWORD"),
 		Listen:    listen,
 		Advertise: advertise,
 	}
