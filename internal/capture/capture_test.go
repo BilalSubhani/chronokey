@@ -251,3 +251,60 @@ func fieldInt(info, name string) int64 {
 	}
 	return n
 }
+
+// TestTimesRightAfterSync checks that writes made just after a full sync
+// get their own receive times. The primary starts the stream only on an ACK
+// that arrives after it has noticed the transfer ended; if that ACK comes
+// late, early writes are held back and arrive together.
+func TestTimesRightAfterSync(t *testing.T) {
+	addr := os.Getenv("CHRONOKEY_TEST_PRIMARY")
+	if addr == "" {
+		t.Skip("CHRONOKEY_TEST_PRIMARY not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	prefix := "chronokey-test:" + strconv.FormatInt(time.Now().UnixNano(), 10) + ":"
+	c := dial(t, addr)
+
+	synced := make(chan struct{}, 1)
+	changes := make(chan parse.Change, 100)
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, Config{
+			Replica: repl.ReplicaConfig{
+				Addr: addr, User: "chronokey",
+				Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
+			},
+			OnSync:   func(repl.SyncResult) { synced <- struct{}{} },
+			OnChange: func(ch parse.Change) error { changes <- ch; return nil },
+		})
+	}()
+	select {
+	case <-synced:
+	case err := <-done:
+		t.Fatalf("Run stopped: %v", err)
+	}
+	var sent []time.Time
+	for i := range 4 {
+		sent = append(sent, time.Now())
+		c.do(t, "SET", prefix+strconv.Itoa(i), "1")
+		time.Sleep(150 * time.Millisecond)
+	}
+	var got []time.Time
+	for len(got) < 4 {
+		select {
+		case ch := <-changes:
+			if len(ch.Keys) == 1 && strings.HasPrefix(ch.Keys[0], prefix) {
+				got = append(got, ch.Time)
+			}
+		case <-ctx.Done():
+			t.Fatal("timed out")
+		}
+	}
+	for i := range got {
+		if lag := got[i].Sub(sent[i]); lag > 100*time.Millisecond {
+			t.Errorf("write %d received %v after it was made", i, lag.Round(time.Millisecond))
+		}
+	}
+	c.do(t, "DEL", prefix+"0", prefix+"1", prefix+"2", prefix+"3")
+}

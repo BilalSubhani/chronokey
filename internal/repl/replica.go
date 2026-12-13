@@ -216,20 +216,38 @@ func (rp *Replica) Ack() error {
 // starts the stream only on an ACK it receives once it has finished the
 // transfer, so a single early ACK can be ignored. The primary also uses
 // ACKs to tell whether the replica is alive and how far behind it is.
+//
+// For the first second or two the ACKs go out every 50 ms: an ACK sent
+// before the primary has noticed the transfer ended is ignored, and every
+// write made until the next one is held back, then arrives late in one
+// burst (with one receive time).
 func (rp *Replica) AckEvery(ctx context.Context, interval time.Duration) error {
+	fast := time.NewTicker(ackFast)
+	defer fast.Stop()
+	fastUntil := time.Now().Add(ackFastFor)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		if err := rp.Ack(); err != nil {
 			return err
 		}
+		var fastC <-chan time.Time
+		if time.Now().Before(fastUntil) {
+			fastC = fast.C
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-fastC:
 		case <-t.C:
 		}
 	}
 }
+
+const (
+	ackFast    = 50 * time.Millisecond
+	ackFastFor = 2 * time.Second
+)
 
 // Close closes the connection.
 func (rp *Replica) Close() error { return rp.conn.Close() }

@@ -128,20 +128,32 @@ func TestRecordCheckpoints(t *testing.T) {
 		t.Errorf("existing: checkpoint before first change = %+v, want the old value", c)
 	}
 
-	// The counter: absent before the first INCR, then a checkpoint after the
-	// 5th and the 10th change holding exactly 5 and 10.
+	// The counter: absent before the first INCR. Periodic checkpoints may
+	// wait until the end of a batch (decision 0015), so check what matters:
+	// each holds exactly the value at its position, the first comes at or
+	// after change 5, and they are at least 5 changes apart.
 	h = waitKey(p+"counter", 12)
 	if c := cp(p+"counter", h[0].Offset-1); c.Exists {
 		t.Errorf("counter before first INCR: exists")
 	}
-	for _, i := range []int{4, 9} {
-		c := cp(p+"counter", h[i].Offset)
-		if c.Offset != h[i].Offset || string(c.Dump) != dumpOf(strconv.Itoa(i+1)) {
-			t.Errorf("counter after change %d: checkpoint at %d (want %d), value mismatch", i+1, c.Offset, h[i].Offset)
+	var at []int // change indexes with a checkpoint right after them
+	for i, e := range h {
+		c := cp(p+"counter", e.Offset)
+		if c.Offset != e.Offset {
+			continue
 		}
+		if string(c.Dump) != dumpOf(strconv.Itoa(i+1)) {
+			t.Errorf("counter checkpoint after change %d holds the wrong value", i+1)
+		}
+		at = append(at, i)
 	}
-	if c := cp(p+"counter", h[11].Offset); c.Offset != h[9].Offset {
-		t.Errorf("counter: unexpected checkpoint at %d after change 10", c.Offset)
+	if len(at) == 0 || at[0] < 4 {
+		t.Errorf("counter checkpoints after changes %v, want the first at 5 or later", plus1(at))
+	}
+	for j := 1; j < len(at); j++ {
+		if at[j]-at[j-1] < 5 {
+			t.Errorf("counter checkpoints after changes %v: closer than 5 apart", plus1(at))
+		}
 	}
 
 	// SINTERSTORE reads other keys, so dst gets a checkpoint right after it.
@@ -177,4 +189,12 @@ func TestRecordCheckpoints(t *testing.T) {
 	do(keys...)
 	cancel()
 	<-runErr
+}
+
+func plus1(xs []int) []int {
+	out := make([]int, len(xs))
+	for i, x := range xs {
+		out[i] = x + 1
+	}
+	return out
 }
