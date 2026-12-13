@@ -29,6 +29,7 @@ import (
 
 	"github.com/BilalSubhani/chronokey/internal/api"
 	"github.com/BilalSubhani/chronokey/internal/capture"
+	"github.com/BilalSubhani/chronokey/internal/disk"
 	"github.com/BilalSubhani/chronokey/internal/parse"
 	"github.com/BilalSubhani/chronokey/internal/reconstruct"
 	"github.com/BilalSubhani/chronokey/internal/repl"
@@ -113,6 +114,9 @@ func runServe(args []string) error {
 	retain := &retention{keep: 7 * 24 * time.Hour}
 	fs.Var(retain, "retain", "how long to keep history: 7d (default), 12h, forever; or per pattern, first match wins: 'session:*=30d' (repeat for more)")
 	maxValue := sizeFlag(fs, "max-value", 1<<20, "keep at most this much per change or value (512KiB, 1MiB, 0 for no cap); above it only the size and a hash are kept")
+	diskWarn := fs.Float64("disk-warn", disk.DefaultLimits.WarnPct, "warn when the disk holding -data is this full (percent; 0 to turn off)")
+	diskStop := fs.Float64("disk-stop", disk.DefaultLimits.StopPct, "pause recording when the disk is this full (percent; 0 to turn off)")
+	maxStore := sizeFlag(fs, "max-store", 0, "pause recording when the history store reaches this size (50GiB; 0 for no limit)")
 	restoreOn := fs.Bool("restore", false, "allow restoring keys on the primary (needs CHRONOKEY_RESTORE_PASSWORD; see docs/decisions/0018-restore.md)")
 	restoreUser := fs.String("restore-user", "chronokey-restore", "ACL user for restore writes")
 	fs.Parse(args)
@@ -161,7 +165,10 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	monitor := disk.New(*data, disk.Limits{WarnPct: *diskWarn, StopPct: *diskStop, MaxStore: int64(*maxStore)}, st.DiskUsage, log)
+	go monitor.Run(ctx, time.Minute)
 	apiServer := api.New(st, rb, token, log)
+	apiServer.WatchDisk(monitor)
 	if *restoreOn {
 		r := restore.New(restore.Config{Addr: *primary, User: *restoreUser, Password: restorePassword}, st, rb, log)
 		apiServer.EnableRestore(r, restoreToken)
@@ -186,6 +193,7 @@ func runServe(args []string) error {
 		Record:          capture.KeyFilter(track, skip),
 		MaxValue:        int(*maxValue),
 		Retention:       retain.config(),
+		Paused:          monitor.Paused,
 		Logger:          log,
 	})
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

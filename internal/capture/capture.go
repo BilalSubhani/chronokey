@@ -43,6 +43,10 @@ type Config struct {
 	// Retention, if set, removes history older than it says, in the
 	// background.
 	Retention *Retention
+	// Paused, if set and returning true, stops storing history (for
+	// example when the disk is nearly full). The shadow still gets
+	// everything; a barrier marks the gap.
+	Paused func() bool
 
 	// OnSync, if set, is called after every successful PSYNC: once at the
 	// start and again after each reconnect.
@@ -114,6 +118,7 @@ func Run(ctx context.Context, cfg Config) error {
 		if err != nil {
 			return err
 		}
+		rec.paused = cfg.Paused
 		st.rec = rec
 		if cfg.Retention != nil {
 			sctx, stop := context.WithCancel(ctx)

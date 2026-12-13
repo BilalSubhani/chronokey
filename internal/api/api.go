@@ -7,6 +7,7 @@
 //	GET    /api/changes?db=&match=&before=&since=&limit=
 //	GET    /api/heatmap?db=&match=&from=&to=&buckets=&top=
 //	GET    /api/stream?db=&match=&after=  (server-sent events)
+//	GET    /api/status                    (disk usage, whether restore is on)
 //	GET    /api/restore                   ({"enabled": bool})
 //	POST   /api/restore/preview           ({"db", "key" or "match", "t" or "pos"})
 //	POST   /api/restore                   ({"plan", "restore_token"})
@@ -29,6 +30,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/BilalSubhani/chronokey/internal/disk"
 	"github.com/BilalSubhani/chronokey/internal/reconstruct"
 	"github.com/BilalSubhani/chronokey/internal/restore"
 	"github.com/BilalSubhani/chronokey/internal/store"
@@ -44,6 +46,19 @@ type Server struct {
 
 	restorer     *restore.Restorer // nil: restore is off
 	restoreToken string
+
+	disk *disk.Monitor // nil: not watched
+}
+
+// WatchDisk adds the disk monitor's status to GET /api/status.
+func (s *Server) WatchDisk(m *disk.Monitor) { s.disk = m }
+
+func (s *Server) status(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{"restore": s.restorer != nil}
+	if s.disk != nil {
+		out["disk"] = s.disk.Status()
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // New returns a Server. token must not be empty.
@@ -60,6 +75,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/changes", s.changes)
 	api.HandleFunc("GET /api/heatmap", s.heatmap)
 	api.HandleFunc("GET /api/stream", s.stream)
+	api.HandleFunc("GET /api/status", s.status)
 	api.HandleFunc("GET /api/restore", s.restoreStatus)
 	api.HandleFunc("POST /api/restore/preview", s.restorePreview)
 	api.HandleFunc("POST /api/restore", s.restoreExecute)

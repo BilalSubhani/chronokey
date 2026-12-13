@@ -80,6 +80,12 @@ chronokey serve -retain forever ...
 An hourly sweep removes older history. Every moment inside the period
 still rebuilds exactly; a key with no change inside it disappears.
 
+Chronokey watches the disk holding its data directory. At 85% full
+(`-disk-warn`) it warns in the log and the UI; at 95% (`-disk-stop`), or
+when the store reaches `-max-store`, it pauses recording until there is
+room again. The gap is marked, so no value is rebuilt across it.
+`GET /api/status` reports disk and store usage.
+
 ## Restore
 
 Restore puts keys on the primary back to their value at an earlier moment.
