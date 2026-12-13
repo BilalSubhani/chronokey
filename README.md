@@ -176,6 +176,16 @@ CHRONOKEY_TEST_PRIMARY=127.0.0.1:6379 CHRONOKEY_TEST_SHADOW=127.0.0.1:6380 \
 some tests (backlog overflow, offset checks) assume no other replica is
 connected.
 
+### Demo traffic
+
+`demo/` is a fake shop that writes realistic traffic to a primary:
+sessions, carts, stock, orders, best sellers, rate limiters and the odd
+price change. Use it to try Chronokey with data worth looking at:
+
+```sh
+go run ./demo -addr 127.0.0.1:6379 -rate 100   # about 300 writes/sec
+```
+
 ## License
 
 [Apache-2.0](LICENSE)
