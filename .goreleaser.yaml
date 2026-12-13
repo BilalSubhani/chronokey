@@ -1,0 +1,38 @@
+# Release binaries for a vX.Y.Z tag (see .github/workflows/release.yml).
+# Check locally: docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser check
+version: 2
+project_name: chronokey
+
+before:
+  hooks:
+    # The UI is embedded in the binary, so build it first.
+    - sh -c "cd web && pnpm install --frozen-lockfile && pnpm build"
+
+builds:
+  - id: chronokey
+    main: ./cmd/chronokey
+    binary: chronokey
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude: ["^Merge "]
+
+release:
+  prerelease: auto
+  footer: |
+    Docker: `ghcr.io/bilalsubhani/chronokey:{{ .Version }}` (and `:{{ .Major }}.{{ .Minor }}`, `:latest`).

@@ -158,6 +158,22 @@ the shadow and scratch on the same version as the primary: values are
 copied with `DUMP`/`RESTORE`. Details in
 [decision 0018](docs/decisions/0018-restore.md).
 
+## Supported primaries
+
+Tested in CI on every change: **Valkey 7.2, 8.0 and 8.1**, and **Redis OSS
+7.2**, standalone. Redis 7.4 and Valkey 9 write a newer snapshot format
+(RDB 12 and 80) that the Valkey 8.1 shadow can't read yet; support for
+them is planned.
+
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org): a **patch**
+release only fixes bugs, a **minor** one adds features without breaking
+flags, the API or stored history, and a **major** one says in its notes
+what to change. Binaries are on the GitHub releases page; images are
+`ghcr.io/bilalsubhani/chronokey:X.Y.Z` (also `:X.Y` and `:latest`).
+See [decision 0025](docs/decisions/0025-versioning-and-releases.md).
+
 ## Build
 
 ```sh

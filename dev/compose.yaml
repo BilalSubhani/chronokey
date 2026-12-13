@@ -7,9 +7,11 @@ services:
   # "chronokey" user, which may only run the commands a replica needs
   # plus COMMAND INFO.
   primary:
-    image: valkey/valkey:8.1
+    # CI runs the tests against other versions: CHRONOKEY_PRIMARY_IMAGE
+    # (e.g. redis:7.4) and CHRONOKEY_PRIMARY_SERVER (redis-server).
+    image: ${CHRONOKEY_PRIMARY_IMAGE:-valkey/valkey:8.1}
     command:
-      - valkey-server
+      - ${CHRONOKEY_PRIMARY_SERVER:-valkey-server}
       - --save
       - ""
       - --appendonly
@@ -44,7 +46,7 @@ services:
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ["CMD-SHELL", "valkey-cli ping || redis-cli ping"]
       interval: 2s
       timeout: 2s
       retries: 10

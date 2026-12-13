@@ -32,6 +32,7 @@ Copy [template.md](template.md) and use the next number.
 | [0022](0022-disk-alerts.md) | Disk alerts: warn, then pause recording before the disk is full | Accepted |
 | [0023](0023-public-read-only-mode.md) | Public read-only mode for the demo | Accepted |
 | [0024](0024-container-image.md) | Container image and Compose files for self-hosting | Accepted |
+| [0025](0025-versioning-and-releases.md) | Versioning and releases | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,
