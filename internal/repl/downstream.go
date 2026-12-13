@@ -163,8 +163,13 @@ func (d *Downstream) EndFullSync() error {
 }
 
 // readAcks reads "REPLCONF ACK <offset> [FACK <offset>]" from the replica.
+// While a replica loads a large snapshot it sends bare "\n" keepalives
+// instead (about once a second); they are skipped.
 func (d *Downstream) readAcks() error {
 	for {
+		if err := d.r.skipNewlines(); err != nil {
+			return err
+		}
 		v, err := d.r.ReadValue()
 		if err != nil {
 			return err
