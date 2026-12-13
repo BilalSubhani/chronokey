@@ -19,6 +19,10 @@ leaves no place to review a change before it lands.
   - `refact/`: restructuring without behaviour change
   - `merge/`: brings `dev` into `main` for a release
 - Example: `feat/resp-codec`, `fix/psync-offset`.
+- Task pull requests are squash-merged into `dev` once tests and the secret
+  scan pass, so `dev` has one commit per task.
+- At the end of each working day a pull request from `dev` into `main` is
+  opened and the whole day's code is reviewed there before it lands.
 
 ## Alternatives considered
 
@@ -31,6 +35,7 @@ leaves no place to review a change before it lands.
 
 ## Consequences
 
-- Each change is reviewed on its own, and CI (once added) runs per pull request.
+- Each change gets its own pull request and CI run (once CI is added); the
+  full review happens once a day on the `dev` → `main` pull request.
 - Small extra work per task: create a branch, open a pull request.
 - Work that depends on an unmerged branch either waits or is stacked on it.
