@@ -21,9 +21,9 @@ trap '[ -n "$WRITER_PID" ] && kill $WRITER_PID 2>/dev/null; [ -n "$SERVE_PID" ] 
 go build -o "$WORK/chronokey" ./cmd/chronokey
 
 # Start from nothing, before recording, so the deletes aren't in history.
-$CLI DEL session:8812 user:42:profile leaderboard live:tick >/dev/null
+$CLI DEL session:8812 user:42:profile leaderboard live:tick cart:e2e pat:a pat:b pat:c >/dev/null
 
-"$WORK/chronokey" serve -data "$WORK/data" -listen 127.0.0.1:$PORT 2>"$WORK/serve.log" &
+"$WORK/chronokey" serve -restore -data "$WORK/data" -listen 127.0.0.1:$PORT 2>"$WORK/serve.log" &
 SERVE_PID=$!
 until grep -q "synced with primary" "$WORK/serve.log"; do
   kill -0 $SERVE_PID 2>/dev/null || { cat "$WORK/serve.log" >&2; exit 1; }
@@ -39,6 +39,12 @@ $CLI PEXPIRE session:8812 3600000 >/dev/null
 $CLI SET user:42:profile '{"name":"Ada","plan":"free","seats":1}' >/dev/null; sleep 0.3
 $CLI SET user:42:profile '{"name":"Ada","plan":"team","seats":5}' >/dev/null
 $CLI ZADD leaderboard 120 ada 90 linus >/dev/null; $CLI ZINCRBY leaderboard 50 linus >/dev/null
+# For restore: one key, and a pattern with a moment between two states.
+$CLI SET cart:e2e '{"items":1}' >/dev/null; sleep 0.3
+$CLI SET cart:e2e '{"items":7}' >/dev/null
+$CLI SET pat:a 1 >/dev/null; $CLI SET pat:b 1 >/dev/null; sleep 1.5
+RESTORE_AT=$(date +%Y-%m-%dT%H:%M:%S); sleep 1.5
+$CLI SET pat:a 2 >/dev/null; $CLI DEL pat:b >/dev/null; $CLI SET pat:c 3 >/dev/null
 sleep 1
 
 # A steady trickle for the live view, stopped on exit.
@@ -49,5 +55,6 @@ V=$(cd web && node -p 'require("@playwright/test/package.json").version')
 docker run --rm --network host --ipc host -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/web:/web" -v "$OUT:/out" -w /web \
   -e CHRONOKEY_UI_URL=http://127.0.0.1:$PORT -e CHRONOKEY_API_TOKEN="$(cat "$WORK/data/api-token")" \
-  -e CHRONOKEY_E2E_OUT=/out \
+  -e CHRONOKEY_E2E_OUT=/out -e CHRONOKEY_RESTORE_TOKEN="$(cat "$WORK/data/restore-token")" \
+  -e CHRONOKEY_E2E_RESTORE_AT="$RESTORE_AT" -e TZ="$(date +%Z)" \
   "mcr.microsoft.com/playwright:v$V-noble" npx playwright test --reporter=line

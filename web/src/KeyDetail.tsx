@@ -5,6 +5,7 @@ import { href, replace, useRoute } from "./router";
 import { dateTime, duration, timeMs } from "./format";
 import { Tape } from "./Tape";
 import { ValueView } from "./ValueView";
+import { RestoreDialog, useRestoreEnabled } from "./Restore";
 
 export function KeyDetail({ db, name }: { db: number; name: string }) {
   const route = useRoute();
@@ -40,6 +41,8 @@ export function KeyDetail({ db, name }: { db: number; name: string }) {
     staleTime: Infinity,
   });
 
+  const restoreEnabled = useRestoreEnabled();
+  const [restoring, setRestoring] = useState(false);
   const select = (i: number) => replace(href("keys", name, { db, pos: changes[i].position }));
 
   if (history.error) return <section className="empty error">{history.error.message}</section>;
@@ -69,6 +72,9 @@ export function KeyDetail({ db, name }: { db: number; name: string }) {
         <div className="stepper">
           <button className="button" onClick={() => select(index - 1)} disabled={index === 0}>Previous change</button>
           <button className="button" onClick={() => select(index + 1)} disabled={index === changes.length - 1}>Next change</button>
+          {restoreEnabled && (
+            <button className="button" onClick={() => setRestoring(true)}>Restore to this moment…</button>
+          )}
         </div>
       </div>
 
@@ -79,6 +85,7 @@ export function KeyDetail({ db, name }: { db: number; name: string }) {
       ) : (
         <p className="muted">Rebuilding the value…</p>
       )}
+      {restoring && <RestoreDialog db={db} keyName={name} pos={c.unit_end} onClose={() => setRestoring(false)} />}
     </section>
   );
 }

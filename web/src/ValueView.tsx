@@ -6,6 +6,7 @@ const sign = { added: "+", removed: "−", changed: "~", same: "" };
 
 // asMap turns map-like types into field -> text for a keyed diff.
 function asMap(v: Value): Map<string, string> | null {
+  if (!(v.type! in headers)) return null; // string, list: diffed by line
   if (!v.exists) return new Map();
   const d = v.data;
   switch (v.type) {
@@ -36,7 +37,7 @@ const headers: Record<string, [string, string]> = {
 
 // ValueView shows the value after a change, marking what the change did
 // compared with the value before it.
-export function ValueView({ value, before }: { value: Value; before?: Value }) {
+export function ValueView({ value, before, showReplay = true }: { value: Value; before?: Value; showReplay?: boolean }) {
   const type = value.exists ? value.type! : before?.exists ? before.type! : "";
   const expiryChanged = !!before?.exists && value.exists && before.expire_at !== value.expire_at;
   const meta = (
@@ -49,7 +50,7 @@ export function ValueView({ value, before }: { value: Value; before?: Value }) {
         </span>
       )}
       {expiryChanged && value.exists && value.expire_at === undefined && <span className="d-added">Expiry removed</span>}
-      <span>Rebuilt by replaying {value.replayed} {value.replayed === 1 ? "change" : "changes"}</span>
+      {showReplay && <span>Rebuilt by replaying {value.replayed} {value.replayed === 1 ? "change" : "changes"}</span>}
     </div>
   );
   if (!value.exists && !before?.exists) return meta;

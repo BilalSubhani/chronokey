@@ -4,6 +4,7 @@ import { api } from "./api";
 import { href, useRoute } from "./router";
 import { ago } from "./format";
 import { KeyDetail } from "./KeyDetail";
+import { RestoreDialog, useRestoreEnabled } from "./Restore";
 
 export function KeysView() {
   const route = useRoute();
@@ -18,6 +19,8 @@ export function KeysView() {
     getNextPageParam: (last) => (last.more ? last.next : undefined),
   });
   const list = keys.data?.pages.flatMap((p) => p.keys) ?? [];
+  const restoreEnabled = useRestoreEnabled();
+  const [restoring, setRestoring] = useState(false);
 
   return (
     <div className="keys">
@@ -35,7 +38,13 @@ export function KeysView() {
               onChange={(e) => (location.hash = href("keys", undefined, { db: e.target.value }))}
             />
           </label>
+          {restoreEnabled && list.length > 0 && (
+            <button className="button small" style={{ justifySelf: "start" }} onClick={() => setRestoring(true)}>
+              Restore matching keys…
+            </button>
+          )}
         </div>
+        {restoring && <RestoreDialog db={db} match={pattern} onClose={() => setRestoring(false)} />}
         <ul className="rail-list">
           {list.map((k) => (
             <li key={k.key}>

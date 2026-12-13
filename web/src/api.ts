@@ -80,6 +80,26 @@ export interface Heatmap {
   truncated: boolean;
 }
 
+export type Action = "restore" | "delete" | "none" | "skip";
+
+export interface PlanItem {
+  key: string;
+  action: Action;
+  reason?: string;
+  current: Value | null;
+  target: Value | null;
+}
+
+export interface Plan {
+  id: string;
+  db: number;
+  position: number;
+  time: string;
+  expires: string;
+  counts: Partial<Record<Action, number>>;
+  items: PlanItem[];
+}
+
 const keyPath = (key: string) => `/api/keys/${encodeURIComponent(key)}`;
 
 export const api = {
@@ -102,5 +122,13 @@ export const api = {
     call<{ changes: FeedChange[]; next?: number }>(`/api/changes?${qs(p)}`),
   heatmap: (p: { db?: number; match?: string; from?: string; to?: string; buckets?: number; top?: number }) =>
     call<Heatmap>(`/api/heatmap?${qs(p)}`),
+  restoreStatus: () => call<{ enabled: boolean }>("/api/restore"),
+  restorePreview: (req: { db: number; key?: string; match?: string; pos?: number; t?: string }) =>
+    call<Plan>("/api/restore/preview", { method: "POST", body: JSON.stringify(req) }),
+  restore: (plan: string, token: string) =>
+    call<{ restored: string[]; deleted: string[]; failed?: Record<string, string> }>("/api/restore", {
+      method: "POST",
+      body: JSON.stringify({ plan, restore_token: token }),
+    }),
   streamURL: (p: { db?: number; match?: string }) => `/api/stream?${qs(p)}`,
 };
