@@ -127,6 +127,17 @@ func TestCheckpointAtOrBefore(t *testing.T) {
 	if cp.ExpireAt != 99 || string(cp.Dump) != "x" {
 		t.Errorf("kk: %+v", cp)
 	}
+
+	for _, tt := range []struct{ after, want int64 }{{0, 100}, {99, 100}, {100, 200}, {350, 400}} {
+		cp, err := s.CheckpointAfter(0, "k", tt.after)
+		if err != nil || cp.Offset != tt.want {
+			t.Errorf("after %d: got %d, %v; want %d", tt.after, cp.Offset, err, tt.want)
+		}
+	}
+	// After the last one: nothing.
+	if _, err := s.CheckpointAfter(0, "k", 400); !errors.Is(err, ErrNotFound) {
+		t.Errorf("after last: err = %v, want ErrNotFound", err)
+	}
 }
 
 func TestBarriersAndOffsetAt(t *testing.T) {
@@ -138,6 +149,9 @@ func TestBarriersAndOffsetAt(t *testing.T) {
 	b.AddBarrier(Barrier{Offset: 40, Time: t0.Add(3 * time.Second), Kind: Unknown, Reason: "SWAPDB"})
 	commit(t, b)
 
+	if brs, err := s.Barriers(40, 10); err != nil || len(brs) != 0 {
+		t.Errorf("empty range: %v, %v", brs, err)
+	}
 	brs, err := s.Barriers(10, 40)
 	if err != nil {
 		t.Fatal(err)

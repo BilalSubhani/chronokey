@@ -335,8 +335,33 @@ func (s *Store) CheckpointAtOrBefore(db int, key string, offset int64) (Checkpoi
 		}
 		return Checkpoint{}, ErrNotFound
 	}
-	d := decoder{b: it.Value()}
-	cp := Checkpoint{Offset: trailingOffset(it.Key()), DB: db, Key: key}
+	return decodeCheckpoint(db, key, it.Key(), it.Value())
+}
+
+// CheckpointAfter returns the key's first checkpoint with an offset after
+// offset, or ErrNotFound.
+func (s *Store) CheckpointAfter(db int, key string, offset int64) (Checkpoint, error) {
+	p := keyPrefix(prefixCheckpoint, db, key)
+	it, err := s.db.NewIter(&pebble.IterOptions{
+		LowerBound: appendU64(append([]byte(nil), p...), uint64(offset)+1),
+		UpperBound: prefixEnd(p),
+	})
+	if err != nil {
+		return Checkpoint{}, err
+	}
+	defer it.Close()
+	if !it.First() {
+		if err := it.Error(); err != nil {
+			return Checkpoint{}, err
+		}
+		return Checkpoint{}, ErrNotFound
+	}
+	return decodeCheckpoint(db, key, it.Key(), it.Value())
+}
+
+func decodeCheckpoint(db int, key string, k, v []byte) (Checkpoint, error) {
+	d := decoder{b: v}
+	cp := Checkpoint{Offset: trailingOffset(k), DB: db, Key: key}
 	cp.Time = time.Unix(0, d.varint())
 	cp.Exists = d.uvarint() == 1
 	cp.ExpireAt = d.varint()
@@ -346,6 +371,9 @@ func (s *Store) CheckpointAtOrBefore(db int, key string, offset int64) (Checkpoi
 
 // Barriers returns barriers with offsets in (after, upTo], oldest first.
 func (s *Store) Barriers(after, upTo int64) ([]Barrier, error) {
+	if upTo <= after {
+		return nil, nil
+	}
 	it, err := s.db.NewIter(&pebble.IterOptions{
 		LowerBound: global(prefixBarrier, after+1),
 		UpperBound: global(prefixBarrier, upTo+1),
