@@ -22,18 +22,30 @@ ACL SETUSER chronokey on >PASSWORD +psync +replconf +ping +command|info
 
 ## Try it
 
+Chronokey needs three Valkey instances besides your primary: the primary
+itself, a **shadow** (an empty, dedicated Valkey that Chronokey keeps
+identical to the primary) and a **scratch** (Valkey 8.1+ with
+`import-mode yes`, flushed on every rebuild). `dev/compose.yaml` starts all
+of them.
+
 ```sh
 export CHRONOKEY_REPL_PASSWORD=...   # never passed as a flag
-chronokey tail -primary 127.0.0.1:6379 -user chronokey
+chronokey serve -primary 127.0.0.1:6379 -shadow 127.0.0.1:6380 -scratch 127.0.0.1:6381
 ```
 
-Every change is printed as one JSON line: offset, database, command, keys,
-and a transaction ID for commands inside MULTI/EXEC.
+Then, from the same directory:
 
-Add `-shadow 127.0.0.1:6380` to keep a shadow Valkey in sync. Chronokey
-sets it up itself (`CONFIG SET masterauth` with a random per-run password,
-then `REPLICAOF`), so use a dedicated, empty Valkey for it: its data is
-replaced by the primary's.
+```sh
+chronokey history -values session:8812     # every change, with the value after it
+chronokey get -at 5m session:8812          # the value 5 minutes ago
+chronokey get -at 2026-12-13T14:03:22Z session:8812
+```
+
+The API listens on 127.0.0.1:7379 and needs a token. Unless
+`CHRONOKEY_API_TOKEN` is set, `serve` creates one in
+`chronokey-data/api-token` (owner-only), and the CLI reads it there.
+
+`chronokey tail` prints every change as one JSON line without storing it.
 
 ## Build
 

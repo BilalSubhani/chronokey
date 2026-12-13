@@ -21,7 +21,8 @@ Copy [template.md](template.md) and use the next number.
 | [0011](0011-history-store-layout.md) | History store layout in Pebble | Accepted |
 | [0012](0012-exact-checkpoints-by-pausing-the-shadow.md) | Exact checkpoints by pausing the shadow | Accepted |
 | [0013](0013-scratch-valkey-in-import-mode.md) | Rebuild values in a scratch Valkey running in import mode | Accepted |
+| [0014](0014-api-security-defaults.md) | API security defaults: localhost and a token | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
-settings, the frontend stack, Astro Starlight docs, supported targets, security
-defaults, testing, CI/CD, Caddy, demo hosting.
+settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,
+Caddy, demo hosting.
