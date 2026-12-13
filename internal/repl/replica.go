@@ -79,9 +79,8 @@ func Dial(ctx context.Context, cfg ReplicaConfig) (*Replica, error) {
 }
 
 func (rp *Replica) handshake(cfg ReplicaConfig) error {
-	if _, err := rp.do("PING"); err != nil {
-		return fmt.Errorf("ping: %w", err)
-	}
+	// Log in first: a primary with requirepass answers anything else,
+	// PING included, with NOAUTH.
 	switch {
 	case cfg.User != "":
 		if _, err := rp.do("AUTH", cfg.User, cfg.Password); err != nil {
@@ -91,6 +90,9 @@ func (rp *Replica) handshake(cfg ReplicaConfig) error {
 		if _, err := rp.do("AUTH", cfg.Password); err != nil {
 			return fmt.Errorf("auth: %w", err)
 		}
+	}
+	if _, err := rp.do("PING"); err != nil {
+		return fmt.Errorf("ping: %w", err)
 	}
 	if cfg.ListeningPort > 0 {
 		if _, err := rp.do("REPLCONF", "listening-port", strconv.Itoa(cfg.ListeningPort)); err != nil {
