@@ -113,7 +113,7 @@ export interface DiskStatus {
 const keyPath = (key: string) => `/api/keys/${encodeURIComponent(key)}`;
 
 export const api = {
-  session: () => call<{ authenticated: boolean }>("/api/session"),
+  session: () => call<{ authenticated: boolean; public?: boolean }>("/api/session"),
   login: (token: string) =>
     call<{ authenticated: boolean }>("/api/session", { method: "POST", body: JSON.stringify({ token }) }),
   logout: () => call<{ authenticated: boolean }>("/api/session", { method: "DELETE" }),

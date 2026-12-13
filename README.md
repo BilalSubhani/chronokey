@@ -98,6 +98,14 @@ CHRONOKEY_RETAIN="30d session:*=90d cache:*=1d" \
 CHRONOKEY_SKIP="ratelimit:*" chronokey serve
 ```
 
+### Public demo mode
+
+`chronokey serve -public` lets anyone read the history without logging
+in: every recorded value becomes readable by whoever can reach the API.
+It exists for public demos. Writes still need the token, `-public` can't
+be combined with `-restore`, and at most `-max-streams` (default 200)
+live streams run at once. Put it behind a proxy that rate-limits per IP.
+
 ## Restore
 
 Restore puts keys on the primary back to their value at an earlier moment.

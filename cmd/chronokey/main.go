@@ -124,6 +124,8 @@ func runServe(args []string) error {
 	maxStore := sizeFlag(fs, "max-store", 0, "pause recording when the history store reaches this size (50GiB; 0 for no limit)")
 	restoreOn := fs.Bool("restore", false, "allow restoring keys on the primary (needs CHRONOKEY_RESTORE_PASSWORD; see docs/decisions/0018-restore.md)")
 	restoreUser := fs.String("restore-user", "chronokey-restore", "ACL user for restore writes")
+	public := fs.Bool("public", false, "let anyone read the history without logging in (for a public demo; can't be combined with -restore)")
+	maxStreams := fs.Int("max-streams", 200, "with -public, at most this many live streams at once (0 for no limit)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -151,6 +153,9 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *public && *restoreOn {
+		return errors.New("-public and -restore can't be used together: anyone could overwrite keys")
+	}
 	var restorePassword, restoreToken string
 	if *restoreOn {
 		if restorePassword = os.Getenv("CHRONOKEY_RESTORE_PASSWORD"); restorePassword == "" {
@@ -176,6 +181,10 @@ func runServe(args []string) error {
 	go monitor.Run(ctx, time.Minute)
 	apiServer := api.New(st, rb, token, log)
 	apiServer.WatchDisk(monitor)
+	if *public {
+		apiServer.SetPublic(*maxStreams)
+		log.Warn("public mode: anyone who can reach the API can read every recorded value")
+	}
 	if *restoreOn {
 		r := restore.New(restore.Config{Addr: *primary, User: *restoreUser, Password: restorePassword}, st, rb, log)
 		apiServer.EnableRestore(r, restoreToken)
