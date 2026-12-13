@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strconv"
@@ -79,7 +80,7 @@ func TestFullResync(t *testing.T) {
 	defer rp.Close()
 
 	var snap bytes.Buffer
-	res, err := rp.PSync("", -1, &snap)
+	res, err := rp.PSync("", -1, func(SyncResult) (io.Writer, error) { return &snap, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +180,7 @@ func TestRealPrimary(t *testing.T) {
 	}
 	defer rp.Close()
 
-	res, err := rp.PSync("", -1, &bytes.Buffer{})
+	res, err := rp.PSync("", -1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

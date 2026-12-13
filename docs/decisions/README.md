@@ -16,6 +16,7 @@ Copy [template.md](template.md) and use the next number.
 | [0006](0006-branching-model.md) | One branch and one pull request per task | Accepted |
 | [0007](0007-keys-from-primary-key-specs.md) | Find keys with the primary's own key specs | Accepted |
 | [0008](0008-ack-at-transaction-boundaries.md) | Acknowledge and resume only at transaction boundaries | Accepted |
+| [0009](0009-chronokey-controls-the-shadow.md) | Chronokey controls the shadow and authenticates it per run | Accepted |
 
 Still to record, each when its milestone starts: Pebble for history, SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, security

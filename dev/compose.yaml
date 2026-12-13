@@ -32,18 +32,16 @@ services:
       timeout: 2s
       retries: 10
 
-  # The shadow. Later, Chronokey makes it a replica of itself (REPLICAOF)
-  # and forwards the primary's stream to it.
+  # The shadow. Chronokey makes it a replica of itself (REPLICAOF) and
+  # forwards the primary's stream to it. It uses the host network so it can
+  # reach Chronokey's listener on 127.0.0.1; it binds to 127.0.0.1 only.
   shadow:
     image: valkey/valkey:8.1
-    command: ["valkey-server", "--save", "", "--appendonly", "no"]
-    ports:
-      - "127.0.0.1:6380:6379"
-    extra_hosts:
-      # Lets the shadow reach Chronokey running on the host.
-      - "host.docker.internal:host-gateway"
+    network_mode: host
+    command: ["valkey-server", "--bind", "127.0.0.1", "--port", "6380",
+              "--save", "", "--appendonly", "no"]
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ["CMD", "valkey-cli", "-p", "6380", "ping"]
       interval: 2s
       timeout: 2s
       retries: 10

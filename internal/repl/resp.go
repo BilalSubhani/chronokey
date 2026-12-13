@@ -206,3 +206,8 @@ func AppendCommand(dst []byte, args ...string) []byte {
 	}
 	return dst
 }
+
+// Buffered returns the number of bytes already received but not yet read.
+// Zero means the next read would wait for the network, which makes it a
+// good moment to flush anything batched for forwarding.
+func (r *Reader) Buffered() int { return r.br.Buffered() }
