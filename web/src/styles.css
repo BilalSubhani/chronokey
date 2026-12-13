@@ -1,0 +1,164 @@
+/* Chronokey UI. One accent (the playhead); everything else is ink on a
+   cool ground. Colours follow the OS light/dark setting. */
+@import "@fontsource/instrument-sans/400.css";
+@import "@fontsource/instrument-sans/500.css";
+@import "@fontsource/instrument-sans/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/600.css";
+
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f3f5f7, #12161d);
+  --surface: light-dark(#ffffff, #1a2029);
+  --ink: light-dark(#1a2230, #e6eaf0);
+  --muted: light-dark(#5b6576, #8b95a5);
+  --rule: light-dark(#d5dae1, #2a323e);
+  --tick: light-dark(#8a94a6, #5d6878);
+  --playhead: light-dark(#d6336c, #ff5c93);
+  --added: light-dark(#1f7a50, #4cc38a);
+  --added-bg: light-dark(#e3f4eb, #15301f);
+  --removed: light-dark(#b4410c, #ff8a5c);
+  --removed-bg: light-dark(#fbe9df, #3a1f14);
+
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  /* Type scale: 1.2 ratio from 15px. */
+  --t-small: 0.8125rem;
+  --t-body: 0.9375rem;
+  --t-h2: 1.125rem;
+  --t-h1: 1.35rem;
+
+  --radius: 6px;
+  font: 400 var(--t-body) / 1.5 var(--sans);
+  color: var(--ink);
+  background: var(--ground);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--playhead); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 0.92em; }
+
+/* App frame: a header bar, then the view. */
+.frame { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+.bar {
+  display: flex; align-items: center; gap: 1.5rem;
+  padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--rule); background: var(--surface);
+}
+.brand { font-weight: 600; letter-spacing: -0.01em; display: flex; align-items: center; gap: 0.5rem; }
+.brand-mark { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--playhead); position: relative; }
+.brand-mark::after {
+  content: ""; position: absolute; left: 50%; top: 1px; width: 2px; height: 5px;
+  background: var(--playhead); translate: -50% 0;
+}
+.nav { display: flex; gap: 0.25rem; }
+.nav a {
+  color: var(--muted); text-decoration: none; padding: 0.3rem 0.65rem; border-radius: var(--radius);
+}
+.nav a:hover { color: var(--ink); }
+.nav a[aria-current="page"] { color: var(--ink); background: var(--ground); font-weight: 500; }
+.bar-end { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
+
+.button {
+  border: 1px solid var(--rule); background: var(--surface); border-radius: var(--radius);
+  padding: 0.3rem 0.75rem; cursor: pointer;
+}
+.button:hover { border-color: var(--tick); }
+.button.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.input {
+  border: 1px solid var(--rule); background: var(--surface); border-radius: var(--radius);
+  padding: 0.4rem 0.6rem; width: 100%;
+}
+.muted { color: var(--muted); }
+.small { font-size: var(--t-small); }
+.error { color: var(--removed); }
+
+/* Login */
+.login { display: grid; place-items: center; min-height: 100dvh; padding: 1.5rem; }
+.login form { width: min(26rem, 100%); display: grid; gap: 0.9rem; }
+.login h1 { font-size: var(--t-h1); margin: 0; }
+.login p { margin: 0; max-width: 60ch; }
+
+/* Keys view: a rail of keys and the selected key. */
+.keys { display: grid; grid-template-columns: minmax(14rem, 20rem) 1fr; min-height: 0; }
+.rail { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+.rail-search { padding: 0.9rem; display: grid; gap: 0.5rem; border-bottom: 1px solid var(--rule); }
+.rail-list { list-style: none; margin: 0; padding: 0.35rem; overflow-y: auto; }
+.rail-list a {
+  display: block; padding: 0.4rem 0.6rem; border-radius: var(--radius);
+  color: inherit; text-decoration: none;
+}
+.rail-list a:hover { background: var(--surface); }
+.rail-list a[aria-current="true"] { background: var(--surface); box-shadow: inset 2px 0 var(--playhead); }
+.rail-key { font-family: var(--mono); font-size: var(--t-small); overflow-wrap: anywhere; }
+.rail-meta { font-size: var(--t-small); color: var(--muted); }
+
+.detail { padding: 1.5rem 2rem; min-width: 0; display: grid; gap: 1.25rem; align-content: start; }
+.detail-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.detail-head h1 { font: 600 var(--t-h1) / 1.25 var(--mono); margin: 0; overflow-wrap: anywhere; }
+.empty { padding: 3rem 2rem; max-width: 52ch; }
+.empty h2 { font-size: var(--t-h2); margin: 0 0 0.5rem; }
+
+/* The tape: a tick per change along time, and the playhead. */
+.tape { display: grid; gap: 0.4rem; }
+.tape-track {
+  position: relative; height: 56px; border-radius: var(--radius); cursor: pointer;
+  background: var(--surface); border: 1px solid var(--rule); touch-action: none;
+}
+.tape-track:focus-visible { outline-offset: 3px; }
+/* The part already played is washed with the accent, like a recording. */
+.played {
+  position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none;
+  border-radius: var(--radius) 0 0 var(--radius);
+  background: color-mix(in srgb, var(--playhead) 9%, transparent);
+}
+.tick {
+  position: absolute; top: 14px; bottom: 14px; width: 2px; translate: -1px 0;
+  background: var(--tick); border-radius: 1px;
+}
+.tick.nonreplayable { background: none; border-left: 2px dotted var(--tick); }
+.tick.past { background: var(--ink); }
+.playhead {
+  position: absolute; top: -6px; bottom: -6px; width: 2px; translate: -1px 0;
+  background: var(--playhead); pointer-events: none;
+}
+.playhead::before {
+  content: ""; position: absolute; top: 0; left: 50%; translate: -50% 0;
+  border: 6px solid transparent; border-top-color: var(--playhead); border-bottom: 0;
+}
+.tape-axis { display: flex; justify-content: space-between; font-size: var(--t-small); color: var(--muted); }
+
+.moment { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; }
+.moment-time { font: 600 var(--t-h2) / 1.3 var(--mono); }
+.moment-cmd { font-family: var(--mono); padding: 0.1rem 0.45rem; border: 1px solid var(--rule); border-radius: 4px; }
+.stepper { display: flex; gap: 0.35rem; margin-left: auto; }
+
+/* Values and diffs */
+.value { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); overflow: auto; }
+.value table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: var(--t-small); }
+.value th, .value td { text-align: left; padding: 0.35rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.value th { font-family: var(--sans); font-weight: 500; color: var(--muted); }
+.value pre { margin: 0; padding: 0.75rem; font: var(--t-small) / 1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.value-meta { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: var(--t-small); color: var(--muted); }
+.d-added { background: var(--added-bg); }
+.d-added .d-mark { color: var(--added); }
+.d-removed { background: var(--removed-bg); }
+.d-removed .d-mark { color: var(--removed); }
+.d-removed td:not(.d-mark), .d-removed .d-text { text-decoration: line-through; text-decoration-color: var(--removed); }
+.value-meta .d-added { color: var(--added); background: none; font-weight: 500; }
+.d-mark { width: 1.5rem; text-align: center; user-select: none; }
+.d-old { color: var(--removed); text-decoration: line-through; margin-right: 0.5rem; }
+.line { display: block; padding: 0 0.75rem; }
+
+@media (max-width: 720px) {
+  .keys { grid-template-columns: 1fr; grid-template-rows: auto 1fr; align-content: start; }
+  .rail { border-right: 0; border-bottom: 1px solid var(--rule); max-height: 40dvh; }
+  .detail { padding: 1.25rem; }
+  .bar { flex-wrap: wrap; gap: 0.75rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .playhead { transition: left 120ms ease-out; }
+  .played { transition: width 120ms ease-out; }
+}

@@ -1,0 +1,102 @@
+// Typed calls to Chronokey's API. The browser sends the session cookie;
+// a 401 means "log in".
+
+export class Unauthorized extends Error {}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  if (res.status === 401) throw new Unauthorized();
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, body.error ?? `HTTP ${res.status}`);
+  return body as T;
+}
+
+const qs = (p: Record<string, string | number | undefined>) => {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "") u.set(k, String(v));
+  return u.toString();
+};
+
+export interface KeyInfo {
+  db: number;
+  key: string;
+  last_position: number;
+  last_time: string;
+  last_cmd: string;
+}
+
+export interface Change {
+  position: number;
+  unit_end: number;
+  time: string;
+  cmd: string;
+  replayable: boolean;
+}
+
+export interface FeedChange {
+  position: number;
+  unit_end: number;
+  time: string;
+  db: number;
+  cmd: string;
+  keys: string[];
+  txn_id?: number;
+}
+
+export type ValueData =
+  | string
+  | string[]
+  | Record<string, string>
+  | { member: string; score: string }[]
+  | { id: string; fields: Record<string, string> }[]
+  | null;
+
+export interface Value {
+  position: number;
+  time: string;
+  exists: boolean;
+  type?: string;
+  expire_at?: number;
+  data?: ValueData;
+  replayed: number;
+}
+
+export interface Heatmap {
+  from: string;
+  to: string;
+  bucket_ms: number;
+  all: number[];
+  keys: { db: number; key: string; total: number; counts: number[] }[];
+  distinct_keys: number;
+  truncated: boolean;
+}
+
+const keyPath = (key: string) => `/api/keys/${encodeURIComponent(key)}`;
+
+export const api = {
+  session: () => call<{ authenticated: boolean }>("/api/session"),
+  login: (token: string) =>
+    call<{ authenticated: boolean }>("/api/session", { method: "POST", body: JSON.stringify({ token }) }),
+  logout: () => call<{ authenticated: boolean }>("/api/session", { method: "DELETE" }),
+
+  keys: (p: { db: number; match: string; after?: string; limit?: number }) =>
+    call<{ keys: KeyInfo[]; more: boolean; next?: string }>(`/api/keys?${qs(p)}`),
+  history: (db: number, key: string, limit = 1000) =>
+    call<{ changes: Change[] }>(`${keyPath(key)}/history?${qs({ db, limit })}`),
+  at: (db: number, key: string, pos: number) =>
+    call<{ value: Value }>(`${keyPath(key)}/at?${qs({ db, pos })}`),
+  changes: (p: { db?: number; match?: string; before?: number; limit?: number }) =>
+    call<{ changes: FeedChange[]; next?: number }>(`/api/changes?${qs(p)}`),
+  heatmap: (p: { db?: number; match?: string; from?: string; to?: string; buckets?: number; top?: number }) =>
+    call<Heatmap>(`/api/heatmap?${qs(p)}`),
+  streamURL: (p: { db?: number; match?: string }) => `/api/stream?${qs(p)}`,
+};

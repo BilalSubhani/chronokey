@@ -30,3 +30,8 @@ node_modules/
 .idea/
 .vscode/
 .DS_Store
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/web/test-results/
+*.tsbuildinfo

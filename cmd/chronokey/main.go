@@ -31,6 +31,7 @@ import (
 	"github.com/BilalSubhani/chronokey/internal/reconstruct"
 	"github.com/BilalSubhani/chronokey/internal/repl"
 	"github.com/BilalSubhani/chronokey/internal/store"
+	"github.com/BilalSubhani/chronokey/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -135,7 +136,7 @@ func runServe(args []string) error {
 		return err
 	}
 	srv := &http.Server{
-		Handler:           api.New(st, rb, token, log).Handler(),
+		Handler:           routes(api.New(st, rb, token, log).Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Ends live streams when serve stops.
 		BaseContext: func(net.Listener) context.Context { return ctx },
@@ -156,6 +157,14 @@ func runServe(args []string) error {
 	defer cancel()
 	srv.Shutdown(sctx)
 	return err
+}
+
+// routes sends /api/ to the API and everything else to the web UI.
+func routes(apiHandler http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/api/", apiHandler)
+	mux.Handle("/", web.Handler())
+	return mux
 }
 
 // serverToken returns the API token: CHRONOKEY_API_TOKEN, or the one in
