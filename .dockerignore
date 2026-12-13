@@ -8,3 +8,6 @@ chronokey-data
 **/.env
 **/.env.*
 PLAN.md
+docs/node_modules
+docs/dist
+docs/.astro

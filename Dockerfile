@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Builds the chronokey image (default target) and the demo traffic
-# generator (--target demo). The UI is built here too, so no Node in the
+# Builds the chronokey image (default target), the demo traffic generator
+# (--target demo) and the docs site (--target docs). The UI is built here too, so no Node in the
 # final image: one static binary on a distroless base, running as non-root.
 
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
@@ -22,6 +22,18 @@ ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
 RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/chronokey ./cmd/chronokey \
  && go build -trimpath -ldflags "-s -w" -o /out/chronokey-demo ./demo \
  && mkdir -p /out/data
+
+FROM --platform=$BUILDPLATFORM node:24-alpine AS docs-build
+WORKDIR /src/docs
+RUN corepack enable
+COPY docs/package.json docs/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY docs/ ./
+RUN pnpm build
+
+FROM caddy:2.11-alpine AS docs
+COPY docs/Caddyfile /etc/caddy/Caddyfile
+COPY --from=docs-build /src/docs/dist /srv
 
 FROM gcr.io/distroless/static-debian12:nonroot AS demo
 COPY --from=build /out/chronokey-demo /usr/local/bin/chronokey-demo

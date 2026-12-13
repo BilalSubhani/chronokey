@@ -3,7 +3,9 @@
 **A time machine for Redis and Valkey.** See what any key held at any moment,
 what changed in any time window, and put keys back the way they were.
 
-> Status: early development. Nothing is usable yet.
+> Status: early, before 1.0. It records, rebuilds and restores end to end
+> and is tested against real servers in CI, but hasn't run in anyone's
+> production yet. Docs: `docs/` (Astro Starlight; `pnpm dev` there).
 
 ## How it works
 
@@ -157,6 +159,21 @@ transaction, and only if none of the keys changed since the preview. Run
 the shadow and scratch on the same version as the primary: values are
 copied with `DUMP`/`RESTORE`. Details in
 [decision 0018](docs/decisions/0018-restore.md).
+
+## Benchmarks
+
+On one 2 vCPU / 4 GB server running everything at once (primary, shadow,
+scratch, Chronokey, ~280 writes/s and the load generator):
+
+- A write shows up in history **4.5 ms** (p50) after it hits the primary.
+- A past value rebuilds in **1.4-2.5 ms** (p50), depending on how many
+  changes are replayed on top of the nearest checkpoint.
+- **1,000 simulated visitors** browsing the UI: 715 requests/s, reads p95
+  162 ms, rebuilds p95 456 ms, no errors.
+
+Method and full tables: [bench/results/2026-12-13-load.md](bench/results/2026-12-13-load.md).
+The overhead on the primary still needs a fair measurement with the
+primary on its own machine ([first run](bench/results/2026-12-13-first-overhead.md)).
 
 ## Supported primaries
 

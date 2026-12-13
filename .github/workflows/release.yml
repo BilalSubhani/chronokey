@@ -112,6 +112,24 @@ jobs:
           labels: ${{ steps.demo-meta.outputs.labels }}
           cache-from: type=gha
 
+      - id: docs-meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/bilalsubhani/chronokey-docs
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.version.outputs.tag }}
+            type=raw,value=latest
+      - name: Docs site image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: docs
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.docs-meta.outputs.tags }}
+          labels: ${{ steps.docs-meta.outputs.labels }}
+          cache-from: type=gha
+
   deploy:
     needs: release
     if: vars.DEPLOY_ENABLED == 'true'
