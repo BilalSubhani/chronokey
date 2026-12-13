@@ -163,3 +163,47 @@ func TestParserErrors(t *testing.T) {
 		}
 	}
 }
+
+// After a reconnect inside a transaction, the primary resends the stream
+// from the safe offset, so the parser must forget the partial transaction
+// and the SELECT inside it.
+func TestParserResume(t *testing.T) {
+	tbl := loadTable(t)
+	p := NewParser(tbl, 0)
+	now := time.Unix(0, 0)
+	for i, c := range []string{"SELECT 2", "SET a 1", "MULTI", "SELECT 7", "SET b 2"} {
+		if _, err := p.Feed(args(c), int64(10*(i+1)), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p.SafeOffset() != 20 {
+		t.Fatalf("safe offset %d, want 20", p.SafeOffset())
+	}
+	p.Resume(tbl)
+
+	// The resent stream starts again at MULTI.
+	for i, c := range []string{"MULTI", "SELECT 7", "SET b 2"} {
+		if _, err := p.Feed(args(c), int64(30+10*i), now); err != nil {
+			t.Fatalf("%s after resume: %v", c, err)
+		}
+	}
+	got, err := p.Feed(args("EXEC"), 60, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].DB != 7 || got[0].Keys[0] != "b" {
+		t.Errorf("after resume: got %+v", got)
+	}
+	got, _ = p.Feed(args("SET c 3"), 70, now)
+	if got[0].DB != 7 {
+		t.Errorf("db after transaction = %d, want 7", got[0].DB)
+	}
+
+	// Resume outside a transaction restores the last SELECT before it.
+	p.Feed(args("SELECT 4"), 80, now)
+	p.Resume(tbl)
+	got, _ = p.Feed(args("SET d 4"), 90, now)
+	if got[0].DB != 4 {
+		t.Errorf("db after resume = %d, want 4", got[0].DB)
+	}
+}
