@@ -52,9 +52,9 @@ type Replica struct {
 	// The replication offset is base plus the bytes read since streamStart.
 	base        int64
 	streamStart int64
-	// offset is the replication offset of the last command read. It is
-	// written by the reading goroutine and read by the ACK goroutine.
-	offset atomic.Int64
+	// ackOffset is what ACKs report. The caller sets it once a command is
+	// fully processed; it is read by the ACK goroutine.
+	ackOffset atomic.Int64
 }
 
 // Dial connects to the primary, logs in and announces replica capabilities.
@@ -158,34 +158,36 @@ func (rp *Replica) PSync(replID string, offset int64, rdb io.Writer) (SyncResult
 	}
 
 	rp.replID, rp.base, rp.streamStart = res.ReplID, res.Offset, rp.r.Offset()
-	rp.offset.Store(res.Offset)
+	rp.ackOffset.Store(res.Offset)
 	return res, nil
 }
 
 // ReplID returns the primary's replication ID from the last PSync.
 func (rp *Replica) ReplID() string { return rp.replID }
 
-// Offset returns the replication offset of the last command read.
-// It is safe to call from any goroutine.
-func (rp *Replica) Offset() int64 { return rp.offset.Load() }
+// StreamOffset returns the replication offset just after the last command
+// read. Only the reading goroutine may call it.
+func (rp *Replica) StreamOffset() int64 { return rp.base + rp.r.Offset() - rp.streamStart }
+
+// SetAckOffset sets the offset that ACKs report. Set it only to offsets
+// that are fully processed and safe to resume from (not inside MULTI/EXEC).
+// Safe to call from any goroutine.
+func (rp *Replica) SetAckOffset(off int64) { rp.ackOffset.Store(off) }
+
+// AckOffset returns the offset that ACKs report.
+func (rp *Replica) AckOffset() int64 { return rp.ackOffset.Load() }
 
 // ReadCommand reads the next command from the replication stream.
 // Raw returns its exact bytes until the next call. Only one goroutine
 // may read.
-func (rp *Replica) ReadCommand() (Value, error) {
-	v, err := rp.r.ReadValue()
-	if err == nil {
-		rp.offset.Store(rp.base + rp.r.Offset() - rp.streamStart)
-	}
-	return v, err
-}
+func (rp *Replica) ReadCommand() (Value, error) { return rp.r.ReadValue() }
 
 // Raw returns the exact bytes of the command last returned by ReadCommand.
 func (rp *Replica) Raw() []byte { return rp.r.Raw() }
 
 // Ack tells the primary how far we have processed the stream.
 func (rp *Replica) Ack() error {
-	return rp.send("REPLCONF", "ACK", strconv.FormatInt(rp.Offset(), 10))
+	return rp.send("REPLCONF", "ACK", strconv.FormatInt(rp.AckOffset(), 10))
 }
 
 // AckEvery sends an ACK every interval until ctx ends or a send fails.
@@ -212,6 +214,10 @@ func (rp *Replica) AckEvery(ctx context.Context, interval time.Duration) error {
 
 // Close closes the connection.
 func (rp *Replica) Close() error { return rp.conn.Close() }
+
+// Do sends a command and returns its reply. Use it only before PSync, while
+// the connection is still request/reply. "-ERR" replies become errors.
+func (rp *Replica) Do(args ...string) (Value, error) { return rp.do(args...) }
 
 // do sends a command and reads one reply. "-ERR" replies become errors.
 func (rp *Replica) do(args ...string) (Value, error) {

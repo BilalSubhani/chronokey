@@ -4,7 +4,8 @@ name: chronokey-dev
 
 services:
   # The primary Chronokey replicates from. Chronokey logs in as the
-  # "chronokey" user, which may only run the commands a replica needs.
+  # "chronokey" user, which may only run the commands a replica needs
+  # plus COMMAND INFO.
   primary:
     image: valkey/valkey:8.1
     command:
@@ -20,6 +21,9 @@ services:
       - +psync
       - +replconf
       - +ping
+      # Read-only command metadata: key specs tell Chronokey which
+      # arguments of each command are keys.
+      - +command|info
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:

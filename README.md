@@ -12,11 +12,29 @@ It forwards the replication stream to a local "shadow" Valkey, which computes
 every value exactly, and stores each change with its replication offset and
 time. Design choices are recorded in [docs/decisions](docs/decisions/).
 
+## Primary permissions
+
+Chronokey needs a user that can replicate and read command metadata:
+
+```
+ACL SETUSER chronokey on >PASSWORD +psync +replconf +ping +command|info
+```
+
+## Try it
+
+```sh
+export CHRONOKEY_REPL_PASSWORD=...   # never passed as a flag
+chronokey tail -primary 127.0.0.1:6379 -user chronokey
+```
+
+Every change is printed as one JSON line: offset, database, command, keys,
+and a transaction ID for commands inside MULTI/EXEC.
+
 ## Build
 
 ```sh
 go build -o bin/chronokey ./cmd/chronokey
-./bin/chronokey -version
+./bin/chronokey version
 ```
 
 ## Development
