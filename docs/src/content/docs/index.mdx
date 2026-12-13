@@ -1,0 +1,66 @@
+---
+title: Chronokey
+description: A time machine for Redis and Valkey. See what any key held at any moment, and put it back.
+template: splash
+hero:
+  title: What did this key hold at 14:03?
+  tagline: Chronokey records every write to your Redis or Valkey primary by joining it as a replica. Pick a key, drag along its timeline, and see its exact value at any moment, what changed it, and what it looked like before. Then put it back if you need to.
+  actions:
+    - text: Get started
+      link: /getting-started/
+      icon: right-arrow
+    - text: How it works
+      link: /how-it-works/
+      variant: minimal
+---
+
+## The question it answers
+
+A cart emptied itself. A feature flag flipped. A rate limiter let someone
+through. Redis keeps only the current value, so by the time you look, the
+evidence is gone. Chronokey keeps it:
+
+```sh
+$ chronokey history cart:u8812
+TIME                     POSITION  COMMAND
+2026-12-13 14:02:58.114  48211903  HINCRBY
+2026-12-13 14:03:21.907  48212455  HSET
+2026-12-13 14:03:22.031  48212460  DEL
+
+$ chronokey get -at 2026-12-13T14:03:22Z cart:u8812
+at:       2026-12-13 14:03:21.907 (position 48212455)
+type:     hash
+value:    {
+            "cable-coil": "2",
+            "coupon": "WINTER",
+            "kb-75": "1"
+          }
+```
+
+## Nothing changes in your app
+
+Chronokey connects to the primary the way a replica does, with an ACL user
+that can only replicate. No client library, no proxy in the write path, no
+`MONITOR`. If Chronokey stops, your primary doesn't notice.
+
+## Exact for every type
+
+Values aren't re-implemented in Chronokey. A dedicated Valkey (the
+"shadow") receives the same stream as the primary and computes each value
+exactly, whatever the type or command: hashes, sorted sets, streams,
+`INCRBYFLOAT`, Lua scripts, `MULTI` blocks. Chronokey stores the changes and
+regular checkpoints, and rebuilds any past moment from them.
+
+## Safe by default
+
+The API listens on localhost and needs a token. Restore is off until you
+turn it on, writes through its own ACL user that can only read and replace
+values, needs a second token, and refuses to write if a key changed since
+you previewed it.
+
+## One container
+
+The UI, API and recorder are one static Go binary, about 36 MB as an
+image. History lives in an embedded store (Pebble) on local disk, with
+per-pattern retention, a value size cap and disk alerts so it can't fill
+the machine.

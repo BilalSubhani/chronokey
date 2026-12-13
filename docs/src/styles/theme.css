@@ -1,0 +1,31 @@
+/* The same palette and type as the app (web/src/styles.css), so the docs
+   and the product feel like one thing. */
+:root {
+  --sl-font: "Instrument Sans", system-ui, sans-serif;
+  --sl-font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* dark (Starlight's default) */
+  --sl-color-accent-low: #3a1424;
+  --sl-color-accent: #ff5c93;
+  --sl-color-accent-high: #ffc2d6;
+  --sl-color-black: #12161d;
+  --sl-color-gray-6: #1a2029;
+  --sl-color-gray-5: #2a323e;
+  --sl-color-gray-3: #8b95a5;
+  --sl-color-white: #e6eaf0;
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #fbe0ea;
+  --sl-color-accent: #d6336c;
+  --sl-color-accent-high: #6b0f31;
+  --sl-color-white: #1a2230;
+  --sl-color-gray-1: #1a2230;
+  --sl-color-gray-3: #5b6576;
+  --sl-color-gray-5: #d5dae1;
+  --sl-color-gray-6: #f3f5f7;
+  --sl-color-gray-7: #f8f9fb;
+  --sl-color-black: #ffffff;
+}
+.site-title { font-weight: 600; }
+.hero .tagline { max-width: 34rem; }
+/* The mark is a small glyph next to the name, as in the app. */
+.site-title img { height: 1.1rem; width: auto; }
