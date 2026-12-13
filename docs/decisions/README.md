@@ -14,6 +14,8 @@ Copy [template.md](template.md) and use the next number.
 | [0004](0004-apache-2-license.md) | Apache-2.0 license | Accepted |
 | [0005](0005-shadow-valkey-computes-values.md) | A shadow Valkey computes values | Accepted |
 | [0006](0006-branching-model.md) | One branch and one pull request per task | Accepted |
+| [0007](0007-keys-from-primary-key-specs.md) | Find keys with the primary's own key specs | Accepted |
+| [0008](0008-ack-at-transaction-boundaries.md) | Acknowledge and resume only at transaction boundaries | Accepted |
 
 Still to record, each when its milestone starts: Pebble for history, SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, security

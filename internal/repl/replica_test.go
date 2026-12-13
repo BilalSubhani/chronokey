@@ -100,9 +100,10 @@ func TestFullResync(t *testing.T) {
 	if string(rp.Raw()) != set {
 		t.Errorf("command = %q, want %q", rp.Raw(), set)
 	}
-	if got := rp.Offset(); got != int64(100+len(set)) {
-		t.Errorf("Offset() = %d, want %d", got, 100+len(set))
+	if got := rp.StreamOffset(); got != int64(100+len(set)) {
+		t.Errorf("StreamOffset() = %d, want %d", got, 100+len(set))
 	}
+	rp.SetAckOffset(rp.StreamOffset())
 	if err := rp.Ack(); err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +132,8 @@ func TestPartialResync(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := SyncResult{ReplID: tt.wantID, Offset: 500}
-			if res != want || rp.Offset() != 500 {
-				t.Errorf("PSync = %+v, Offset() = %d; want %+v, 500", res, rp.Offset(), want)
+			if res != want || rp.StreamOffset() != 500 || rp.AckOffset() != 500 {
+				t.Errorf("PSync = %+v, offsets %d/%d; want %+v, 500", res, rp.StreamOffset(), rp.AckOffset(), want)
 			}
 		})
 	}
@@ -211,10 +212,22 @@ func TestRealPrimary(t *testing.T) {
 		t.Errorf("stream = %q, want %q", seen, want)
 	}
 
-	// Our offset must match the primary's once it has nothing more to send.
+	// Our byte count must land exactly on the primary's offset. Other tests
+	// may write to the same primary at the same time, so read until we reach
+	// the offset the primary reports, then require an exact match.
 	info := client.do(t, "INFO", "replication")
-	if want := "master_repl_offset:" + strconv.FormatInt(rp.Offset(), 10); !strings.Contains(info, want) {
-		t.Errorf("primary offset differs: want %q in\n%s", want, info)
+	_, after, _ := strings.Cut(info, "master_repl_offset:")
+	primaryOff, err := strconv.ParseInt(strings.TrimSpace(strings.SplitN(after, "\n", 2)[0]), 10, 64)
+	if err != nil {
+		t.Fatalf("parsing master_repl_offset: %v", err)
+	}
+	for rp.StreamOffset() < primaryOff {
+		if _, err := rp.ReadCommand(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rp.StreamOffset() != primaryOff {
+		t.Errorf("stream offset %d passed primary offset %d without landing on it", rp.StreamOffset(), primaryOff)
 	}
 }
 
