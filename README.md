@@ -19,6 +19,17 @@ go build -o bin/chronokey ./cmd/chronokey
 ./bin/chronokey -version
 ```
 
+## Development
+
+Local Valkey servers (a primary and a shadow) run in Docker:
+
+```sh
+cp dev/.env.example dev/.env   # then set a password
+docker compose -f dev/compose.yaml up -d --wait
+```
+
+The primary listens on 127.0.0.1:6379, the shadow on 127.0.0.1:6380.
+
 ## License
 
 [Apache-2.0](LICENSE)

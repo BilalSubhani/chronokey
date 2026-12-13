@@ -1,0 +1,45 @@
+# Local development servers. Start with: docker compose -f dev/compose.yaml up -d
+# Needs dev/.env (copy dev/.env.example and set a password).
+name: chronokey-dev
+
+services:
+  # The primary Chronokey replicates from. Chronokey logs in as the
+  # "chronokey" user, which may only run the commands a replica needs.
+  primary:
+    image: valkey/valkey:8.1
+    command:
+      - valkey-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --user
+      - chronokey
+      - "on"
+      - ">${CHRONOKEY_REPL_PASSWORD:?set CHRONOKEY_REPL_PASSWORD in dev/.env}"
+      - +psync
+      - +replconf
+      - +ping
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  # The shadow. Later, Chronokey makes it a replica of itself (REPLICAOF)
+  # and forwards the primary's stream to it.
+  shadow:
+    image: valkey/valkey:8.1
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    extra_hosts:
+      # Lets the shadow reach Chronokey running on the host.
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
