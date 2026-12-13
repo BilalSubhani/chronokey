@@ -231,3 +231,33 @@ func TestSession(t *testing.T) {
 		t.Errorf("wrong bearer: %d", code)
 	}
 }
+
+func TestHistoryWindows(t *testing.T) {
+	srv, st := newTestServer(t)
+	var items []string
+	for range 10 {
+		items = append(items, "0 k")
+	}
+	seed(t, st, 10, items...) // positions 10..100
+	pos := func(body map[string]any) string {
+		var out []string
+		for _, c := range body["changes"].([]any) {
+			out = append(out, fmt.Sprint(c.(map[string]any)["position"]))
+		}
+		return strings.Join(out, " ")
+	}
+	cases := map[string]string{
+		"limit=3":                "10 20 30",
+		"limit=3&latest=1":       "80 90 100",
+		"limit=3&latest=1&to=50": "30 40 50",
+		"limit=4&around=60":      "40 50 60 70",
+		"limit=4&around=20":      "10 20 30 40",
+		"limit=4&around=100":     "80 90 100",
+	}
+	for q, want := range cases {
+		code, body := get(t, srv.URL+"/api/keys/k/history?"+q, "secret-token")
+		if code != 200 || pos(body) != want {
+			t.Errorf("%s: %d %q, want %q", q, code, pos(body), want)
+		}
+	}
+}

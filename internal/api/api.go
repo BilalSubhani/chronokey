@@ -1,7 +1,7 @@
 // Package api serves Chronokey's history over HTTP.
 //
 //	GET    /api/keys?db=&match=&after=&limit=
-//	GET    /api/keys/{key}/history?db=&from=&to=&limit=&values=
+//	GET    /api/keys/{key}/history?db=&from=&to=&limit=&values=&latest=1&around=
 //	GET    /api/keys/{key}/at?db=&t=      (t: RFC 3339 time)
 //	GET    /api/keys/{key}/at?db=&pos=    (pos: store position)
 //	GET    /api/changes?db=&match=&before=&since=&limit=
@@ -136,7 +136,25 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 	}
 	limit = min(limit, maxHistory)
 
-	entries, err := s.st.History(db, key, from, to, limit)
+	var entries []store.IndexEntry
+	switch {
+	case q.Get("around") != "":
+		// Half the window before the position, the rest from it on.
+		pos, err := strconv.ParseInt(q.Get("around"), 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "bad around")
+			return
+		}
+		if entries, err = s.st.HistoryBefore(db, key, pos-1, limit/2); err == nil {
+			var after []store.IndexEntry
+			after, err = s.st.History(db, key, pos, to, limit-len(entries))
+			entries = append(entries, after...)
+		}
+	case q.Get("latest") == "1":
+		entries, err = s.st.HistoryBefore(db, key, to, limit)
+	default:
+		entries, err = s.st.History(db, key, from, to, limit)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

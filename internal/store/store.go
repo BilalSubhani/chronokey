@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -242,6 +243,36 @@ func (s *Store) History(db int, key string, from, to int64, limit int) ([]IndexE
 			break
 		}
 	}
+	return out, it.Error()
+}
+
+// HistoryBefore lists the latest changes of a key with offsets at or
+// before to, at most limit (> 0) of them, oldest first.
+func (s *Store) HistoryBefore(db int, key string, to int64, limit int) ([]IndexEntry, error) {
+	p := keyPrefix(prefixIndex, db, key)
+	upper := prefixEnd(p)
+	if to < 1<<62 {
+		upper = appendU64(append([]byte(nil), p...), uint64(max(to+1, 0)))
+	}
+	it, err := s.db.NewIter(&pebble.IterOptions{LowerBound: p, UpperBound: upper})
+	if err != nil {
+		return nil, err
+	}
+	defer it.Close()
+	var out []IndexEntry
+	for ok := it.Last(); ok && len(out) < limit; ok = it.Prev() {
+		d := decoder{b: it.Value()}
+		e := IndexEntry{Offset: trailingOffset(it.Key())}
+		e.Time = time.Unix(0, d.varint())
+		e.UnitEnd = d.varint()
+		e.Cmd = d.str()
+		e.Replayable = d.uvarint() == 1
+		if err := d.done("index entry"); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	slices.Reverse(out)
 	return out, it.Error()
 }
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { href, replace, useRoute } from "./router";
@@ -7,7 +8,16 @@ import { ValueView } from "./ValueView";
 
 export function KeyDetail({ db, name }: { db: number; name: string }) {
   const route = useRoute();
-  const history = useQuery({ queryKey: ["history", db, name], queryFn: () => api.history(db, name) });
+  // The window of changes is fixed when the page opens: around the
+  // position in the link, or the latest ones.
+  const [anchor] = useState(() => {
+    const p = route.params.get("pos");
+    return p === null ? undefined : Number(p);
+  });
+  const history = useQuery({
+    queryKey: ["history", db, name, anchor],
+    queryFn: () => api.history(db, name, anchor),
+  });
   const changes = history.data?.changes ?? [];
 
   const wanted = Number(route.params.get("pos"));
@@ -43,7 +53,7 @@ export function KeyDetail({ db, name }: { db: number; name: string }) {
         <span className="muted small">
           {changes.length} {changes.length === 1 ? "change" : "changes"} over{" "}
           {duration(new Date(last.time).getTime() - new Date(first.time).getTime())}, database {db}
-          {changes.length >= 1000 && " (showing the first 1,000)"}
+          {changes.length >= 1000 && (anchor === undefined ? " (the latest 1,000)" : " (1,000 around the linked moment)")}
         </span>
       </div>
 
