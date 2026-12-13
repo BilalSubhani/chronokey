@@ -332,3 +332,116 @@ func TestRebuildEveryChange(t *testing.T) {
 func show(t truth) string {
 	return fmt.Sprintf("exists=%v type=%s expire=%d data=%v", t.exists, t.typ, t.expireAt, t.data)
 }
+
+// TestRebuildUnderLoad pipelines 20,000 INCRs over 200 keys in chunks of
+// 1,000, so Chronokey processes large batches (one checkpoint pause covers
+// many units). The truth needs no reads: after a key's j-th INCR its value
+// is j. Every one of the 20,000 moments must rebuild to exactly that.
+func TestRebuildUnderLoad(t *testing.T) {
+	addr := os.Getenv("CHRONOKEY_TEST_PRIMARY")
+	shadowAddr := os.Getenv("CHRONOKEY_TEST_SHADOW")
+	scratchAddr := os.Getenv("CHRONOKEY_TEST_SCRATCH")
+	if addr == "" || shadowAddr == "" || scratchAddr == "" {
+		t.Skip("CHRONOKEY_TEST_PRIMARY, CHRONOKEY_TEST_SHADOW or CHRONOKEY_TEST_SCRATCH not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	primary, err := repl.DialClient(ctx, addr, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer primary.Close()
+
+	runErr := make(chan error, 1)
+	go func() {
+		runErr <- capture.Run(ctx, capture.Config{
+			Replica: repl.ReplicaConfig{
+				Addr: addr, User: "chronokey",
+				Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
+			},
+			Shadow:          &capture.ShadowConfig{Addr: shadowAddr},
+			Store:           st,
+			CheckpointEvery: 7,
+		})
+	}()
+	p := "chronokey-load-test:" + strconv.FormatInt(time.Now().UnixNano(), 10) + ":"
+	for i := 0; ; i++ {
+		primary.Do("SET", p+"ready", strconv.Itoa(i))
+		if h, _ := st.History(0, p+"ready", 0, 1<<62, 0); len(h) > 0 {
+			break
+		}
+		select {
+		case err := <-runErr:
+			t.Fatalf("Run stopped: %v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+
+	const keys, total, chunk = 200, 20000, 1000
+	rng := rand.New(rand.NewPCG(3, 4))
+	count := make([]int, keys)
+	start := time.Now()
+	for sent := 0; sent < total; sent += chunk {
+		cmds := make([][]string, chunk)
+		for i := range cmds {
+			k := rng.IntN(keys)
+			count[k]++
+			cmds[i] = []string{"INCR", p + strconv.Itoa(k)}
+		}
+		if _, err := primary.Pipeline(cmds); err != nil {
+			t.Fatal(err)
+		}
+	}
+	primary.Do("SET", p+"done", "1")
+	for {
+		if h, _ := st.History(0, p+"done", 0, 1<<62, 0); len(h) > 0 {
+			break
+		}
+		select {
+		case err := <-runErr:
+			t.Fatalf("Run stopped: %v", err)
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for recording")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	t.Logf("%d writes recorded in %v", total, time.Since(start).Round(time.Millisecond))
+
+	rb := New(st, scratchAddr, "", "")
+	defer rb.Close()
+	start = time.Now()
+	for k := range keys {
+		key := p + strconv.Itoa(k)
+		h, err := st.History(0, key, 0, 1<<62, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(h) != count[k] {
+			t.Fatalf("key %d: %d changes recorded, %d made", k, len(h), count[k])
+		}
+		for j, e := range h {
+			v, err := rb.At(ctx, 0, key, e.UnitEnd)
+			if err != nil {
+				t.Fatalf("key %d change %d: %v", k, j+1, err)
+			}
+			if !v.Exists || v.Data != strconv.Itoa(j+1) {
+				t.Fatalf("key %d after change %d: got %v (exists %v), want %d", k, j+1, v.Data, v.Exists, j+1)
+			}
+		}
+	}
+	t.Logf("%d moments rebuilt in %v", total, time.Since(start).Round(time.Millisecond))
+
+	del := []string{"DEL", p + "ready", p + "done"}
+	for k := range keys {
+		del = append(del, p+strconv.Itoa(k))
+	}
+	primary.Do(del...)
+	cancel()
+	<-runErr
+}

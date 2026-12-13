@@ -285,6 +285,16 @@ func follow(ctx context.Context, cfg Config, rp *repl.Replica, p *parse.Parser,
 	for {
 		v, err := rp.ReadCommand()
 		if err != nil {
+			// Units already read must reach the shadow and the store before
+			// we resume from the safe offset, or a reconnect would skip them.
+			if rec != nil {
+				if ferr := rec.flush(shadow, ctl); ferr != nil {
+					return errors.Join(err, ferr)
+				}
+				if ferr := rec.commit(); ferr != nil {
+					return errors.Join(err, errStop{ferr})
+				}
+			}
 			select {
 			case <-ctx.Done():
 				// A cancel with a cause (shadow lost) is retryable; a plain
@@ -329,23 +339,30 @@ func follow(ctx context.Context, cfg Config, rp *repl.Replica, p *parse.Parser,
 		safe := p.SafeOffset()
 
 		if shadow != nil && safe == off && len(pending) > 0 {
+			// Batch while more input is already waiting: units are queued and
+			// processed together, so checkpoints need few pauses.
+			flushNow := rp.Buffered() == 0
 			if rec != nil {
-				if err := rec.unit(changes, prevSafe, off, pending, shadow, ctl); err != nil {
-					return err
+				if rec.add(changes, prevSafe, off, pending) {
+					flushNow = true
+				}
+				if flushNow {
+					if err := rec.flush(shadow, ctl); err != nil {
+						return err
+					}
 				}
 			} else if _, err := shadow.Write(pending); err != nil {
 				return fmt.Errorf("%w: %w", errShadowLost, err)
 			}
 			pending = pending[:0]
-			// Batch writes while more input is already waiting.
-			if rp.Buffered() == 0 {
+			if flushNow {
 				if err := shadow.Flush(); err != nil {
 					return fmt.Errorf("%w: %w", errShadowLost, err)
 				}
-			}
-			if rec != nil && (rp.Buffered() == 0 || rec.batchUnits >= 1000) {
-				if err := rec.commit(); err != nil {
-					return errStop{err}
+				if rec != nil {
+					if err := rec.commit(); err != nil {
+						return errStop{err}
+					}
 				}
 			}
 		}

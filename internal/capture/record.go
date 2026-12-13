@@ -54,8 +54,10 @@ type recorder struct {
 	// LRU backed by store lookups.
 	sinceCheckpoint map[dbKey]int
 
-	batch      *store.Batch
-	batchUnits int
+	batch *store.Batch
+
+	queue []queuedUnit // units waiting to be forwarded and recorded
+	raw   []byte       // their bytes
 }
 
 func newRecorder(st *store.Store, every int) (*recorder, error) {
@@ -92,92 +94,165 @@ func (r *recorder) synced(res repl.SyncResult, first bool) error {
 	return nil
 }
 
-// unit records one unit (a command, or a whole MULTI/EXEC) that spans the
-// stream from prevSafe to off, forwarding its raw bytes to the shadow with
-// checkpoints taken before and after as needed.
-func (r *recorder) unit(changes []parse.Change, prevSafe, off int64, raw []byte,
-	shadow *repl.Downstream, ctl *repl.Client) error {
+// queuedUnit is one unit (a command, or a whole MULTI/EXEC) waiting to be
+// forwarded and recorded.
+type queuedUnit struct {
+	changes        []parse.Change
+	prevSafe, off  int64 // the unit spans the stream from prevSafe to off
+	rawStart, rawN int   // its bytes in recorder.raw
+	unknown        bool  // contains SWAPDB or an unlisted command
+}
 
-	var pre, post []dbKey
-	preSeen, postSeen := map[dbKey]bool{}, map[dbKey]bool{}
-	unknown := false
+// maxQueue bounds how many units are batched before they are processed.
+const maxQueue = 1000
+
+// add queues a unit. raw is copied. Call flush when no more input is
+// waiting (or full reports true).
+func (r *recorder) add(changes []parse.Change, prevSafe, off int64, raw []byte) (full bool) {
+	u := queuedUnit{changes: changes, prevSafe: prevSafe, off: off, rawStart: len(r.raw), rawN: len(raw)}
 	for _, c := range changes {
 		if c.Unknown || c.Cmd == "SWAPDB" {
-			unknown = true
+			u.unknown = true
 		}
-		for _, k := range c.Keys {
-			dk := dbKey{c.DB, k}
-			if _, ok := r.sinceCheckpoint[dk]; !ok && !preSeen[dk] {
-				preSeen[dk] = true
-				pre = append(pre, dk)
+	}
+	r.raw = append(r.raw, raw...)
+	r.queue = append(r.queue, u)
+	return len(r.queue) >= maxQueue
+}
+
+// flush forwards and records the queued units in segments: a run of
+// ordinary units is one segment, and a unit with an unknown barrier is a
+// segment of its own (it invalidates every key's checkpoint, which changes
+// which keys need one).
+func (r *recorder) flush(shadow *repl.Downstream, ctl *repl.Client) error {
+	defer func() { r.queue, r.raw = r.queue[:0], r.raw[:0] }()
+	for i := 0; i < len(r.queue); {
+		j := i + 1
+		if !r.queue[i].unknown {
+			for j < len(r.queue) && !r.queue[j].unknown {
+				j++
+			}
+		}
+		if err := r.segment(r.queue[i:j], shadow, ctl); err != nil {
+			return err
+		}
+		i = j
+	}
+	return nil
+}
+
+// segment forwards and records consecutive units, pausing the shadow as
+// few times as exactness allows:
+//
+//   - one pause before the segment for every key changed in it that has no
+//     checkpoint yet: such a key has no earlier change in the segment, so
+//     its state at the segment start is its state before its first change;
+//   - a pause right after any unit with a change that isn't replayable;
+//   - one pause after the segment for keys due a periodic checkpoint
+//     (checkpoints are exact at any boundary, so they can wait).
+func (r *recorder) segment(units []queuedUnit, shadow *repl.Downstream, ctl *repl.Client) error {
+	var pre []dbKey
+	seen := map[dbKey]bool{}
+	for _, u := range units {
+		for _, c := range u.changes {
+			for _, k := range c.Keys {
+				dk := dbKey{c.DB, k}
+				if _, ok := r.sinceCheckpoint[dk]; !ok && !seen[dk] {
+					seen[dk] = true
+					pre = append(pre, dk)
+				}
 			}
 		}
 	}
-
-	// Checkpoints before the unit: the shadow must be exactly at prevSafe.
 	if len(pre) > 0 {
 		if err := shadow.Flush(); err != nil {
 			return fmt.Errorf("%w: %w", errShadowLost, err)
 		}
-		if err := r.checkpoint(pre, prevSafe, shadow, ctl); err != nil {
+		if err := r.checkpoint(pre, units[0].prevSafe, ctl); err != nil {
 			return err
 		}
 	}
 
-	if _, err := shadow.Write(raw); err != nil {
-		return fmt.Errorf("%w: %w", errShadowLost, err)
-	}
-
-	for _, c := range changes {
-		for _, k := range c.Keys {
-			dk := dbKey{c.DB, k}
-			n := r.sinceCheckpoint[dk] + 1
-			r.sinceCheckpoint[dk] = n
-			if (!c.Replayable || unknown || n >= r.every) && !postSeen[dk] {
-				postSeen[dk] = true
-				post = append(post, dk)
+	var periodic []dbKey
+	periodicSeen := map[dbKey]bool{}
+	for _, u := range units {
+		if _, err := shadow.Write(r.raw[u.rawStart : u.rawStart+u.rawN]); err != nil {
+			return fmt.Errorf("%w: %w", errShadowLost, err)
+		}
+		var now []dbKey
+		nowSeen := map[dbKey]bool{}
+		for _, c := range u.changes {
+			for _, k := range c.Keys {
+				dk := dbKey{c.DB, k}
+				n := r.sinceCheckpoint[dk] + 1
+				r.sinceCheckpoint[dk] = n
+				switch {
+				case (!c.Replayable || u.unknown) && !nowSeen[dk]:
+					nowSeen[dk] = true
+					now = append(now, dk)
+				case n >= r.every && !periodicSeen[dk]:
+					periodicSeen[dk] = true
+					periodic = append(periodic, dk)
+				}
 			}
 		}
-	}
-	if unknown {
-		// Keys not in this unit may have changed in ways the log can't
-		// replay; they get a fresh checkpoint on their next change.
-		clear(r.sinceCheckpoint)
+		if u.unknown {
+			// Keys not in this unit may have changed in ways the log can't
+			// replay; they get a fresh checkpoint on their next change.
+			clear(r.sinceCheckpoint)
+		}
+		if len(now) > 0 {
+			if err := shadow.Flush(); err != nil {
+				return fmt.Errorf("%w: %w", errShadowLost, err)
+			}
+			if err := r.checkpoint(now, u.off, ctl); err != nil {
+				return err
+			}
+		}
+		r.record(u)
 	}
 
-	// Checkpoints after the unit: the shadow must be exactly at off.
-	if len(post) > 0 {
+	// Periodic checkpoints at the segment end, unless the key got one since.
+	due := periodic[:0]
+	for _, k := range periodic {
+		if n, ok := r.sinceCheckpoint[k]; ok && n > 0 {
+			due = append(due, k)
+		}
+	}
+	if len(due) > 0 {
 		if err := shadow.Flush(); err != nil {
 			return fmt.Errorf("%w: %w", errShadowLost, err)
 		}
-		if err := r.checkpoint(post, off, shadow, ctl); err != nil {
+		if err := r.checkpoint(due, units[len(units)-1].off, ctl); err != nil {
 			return err
 		}
 	}
+	return nil
+}
 
+// record adds a unit's ops and barriers to the batch.
+func (r *recorder) record(u queuedUnit) {
 	if r.batch == nil {
 		r.batch = r.st.NewBatch()
 	}
-	for _, c := range changes {
+	for _, c := range u.changes {
 		switch {
 		case c.Scope == parse.ScopeDB:
 			r.batch.AddBarrier(store.Barrier{Offset: r.pos(c.Offset), Time: c.Time, Kind: store.FlushDB, DB: c.DB, Reason: c.Cmd})
 		case c.Scope == parse.ScopeAll && c.Cmd == "FLUSHALL":
 			r.batch.AddBarrier(store.Barrier{Offset: r.pos(c.Offset), Time: c.Time, Kind: store.FlushAll, Reason: c.Cmd})
-		case unknown && (c.Unknown || c.Cmd == "SWAPDB"):
+		case c.Unknown || c.Cmd == "SWAPDB":
 			r.batch.AddBarrier(store.Barrier{Offset: r.pos(c.Offset), Time: c.Time, Kind: store.Unknown, Reason: c.Cmd})
 		}
 		if len(c.Keys) > 0 {
 			r.batch.AddOp(store.Op{
 				Offset: r.pos(c.Offset), Time: c.Time, DB: c.DB, Cmd: c.Cmd, Keys: c.Keys,
 				Args: c.Args, TxnID: txnPos(r, c.TxnID), UnitEnd: r.pos(c.UnitEnd),
-				Replayable: c.Replayable && !unknown,
+				Replayable: c.Replayable && !u.unknown,
 			})
 		}
 	}
-	r.lastPos = max(r.lastPos, r.pos(off))
-	r.batchUnits++
-	return nil
+	r.lastPos = max(r.lastPos, r.pos(u.off))
 }
 
 func txnPos(r *recorder, txn int64) int64 {
@@ -193,13 +268,13 @@ func (r *recorder) commit() error {
 		return nil
 	}
 	err := r.batch.Commit(false)
-	r.batch, r.batchUnits = nil, 0
+	r.batch = nil
 	return err
 }
 
 // checkpoint waits until the shadow has applied exactly up to off, then
 // DUMPs keys and adds the checkpoints to the batch.
-func (r *recorder) checkpoint(keys []dbKey, off int64, shadow *repl.Downstream, ctl *repl.Client) error {
+func (r *recorder) checkpoint(keys []dbKey, off int64, ctl *repl.Client) error {
 	if err := waitShadow(ctl, off); err != nil {
 		return err
 	}
