@@ -48,6 +48,7 @@ const usage = `Usage:
   chronokey tail [flags]            follow a primary and print changes as JSON
   chronokey restore [flags] <key>   put a key (or -match pattern) back to a moment
   chronokey health [-api addr]      exit 0 if a running serve is up and synced
+  chronokey token [-data dir]       print the API token serve created
   chronokey version                 print the version
 
 Run "chronokey <command> -h" for the flags of a command.
@@ -88,6 +89,8 @@ func main() {
 		err = runRestore(os.Args[2:])
 	case "health":
 		err = runHealth(os.Args[2:])
+	case "token":
+		err = runToken(os.Args[2:])
 	case "version", "-version", "--version":
 		fmt.Println("chronokey", version)
 	default:
@@ -111,6 +114,7 @@ func runServe(args []string) error {
 	primary, user := replicaFlags(fs)
 	shadow := fs.String("shadow", "127.0.0.1:6380", "shadow Valkey address (dedicated: its data is replaced)")
 	shadowListen := fs.String("shadow-listen", "127.0.0.1:0", "where Chronokey accepts the shadow's replication connection")
+	shadowAdvertise := fs.String("shadow-advertise", "", "address the shadow connects to (default: the -shadow-listen address; set it in containers, e.g. chronokey:7380)")
 	scratch := fs.String("scratch", "127.0.0.1:6381", "scratch Valkey 8.1+ with import-mode yes (dedicated: flushed on every rebuild)")
 	data := fs.String("data", "chronokey-data", "data directory")
 	listen := fs.String("listen", "127.0.0.1:7379", "API address; keep it on localhost unless it is behind a proxy with TLS")
@@ -206,7 +210,7 @@ func runServe(args []string) error {
 		Replica: repl.ReplicaConfig{
 			Addr: *primary, User: *user, Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
 		},
-		Shadow:          shadowConfig(*shadow, *shadowListen),
+		Shadow:          shadowConfig(*shadow, *shadowListen, *shadowAdvertise),
 		Store:           st,
 		CheckpointEvery: *every,
 		Record:          capture.KeyFilter(track, skip),
@@ -470,6 +474,22 @@ func (c *apiClient) do(req *http.Request, out any) error {
 	return json.Unmarshal(body, out)
 }
 
+// runToken prints the API token from <data>/api-token, for logging in to
+// the UI when serve runs in a container (the image has no cat).
+func runToken(args []string) error {
+	fs := flag.NewFlagSet("token", flag.ExitOnError)
+	data := fs.String("data", "chronokey-data", "data directory of the serve")
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(filepath.Join(*data, "api-token"))
+	if err != nil {
+		return fmt.Errorf("no generated token (if CHRONOKEY_API_TOKEN is set, that is the token): %w", err)
+	}
+	fmt.Println(strings.TrimSpace(string(b)))
+	return nil
+}
+
 // runHealth checks GET /api/health, for container health checks: the
 // image has no shell or curl.
 func runHealth(args []string) error {
@@ -620,6 +640,7 @@ func runTail(args []string) error {
 	primary, user := replicaFlags(fs)
 	shadow := fs.String("shadow", "", "shadow Valkey address (host:port); empty runs without a shadow")
 	shadowListen := fs.String("shadow-listen", "127.0.0.1:0", "where Chronokey accepts the shadow's replication connection")
+	shadowAdvertise := fs.String("shadow-advertise", "", "address the shadow connects to (default: the -shadow-listen address; set it in containers, e.g. chronokey:7380)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -636,19 +657,20 @@ func runTail(args []string) error {
 			Addr: *primary, User: *user, Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
 		},
 		OnChange: func(c parse.Change) error { return out.Encode(c) },
-		Shadow:   shadowConfig(*shadow, *shadowListen),
+		Shadow:   shadowConfig(*shadow, *shadowListen, *shadowAdvertise),
 		Logger:   log,
 	})
 }
 
-func shadowConfig(addr, listen string) *capture.ShadowConfig {
+func shadowConfig(addr, listen, advertise string) *capture.ShadowConfig {
 	if addr == "" {
 		return nil
 	}
 	return &capture.ShadowConfig{
 		Addr:     addr,
 		Password: os.Getenv("CHRONOKEY_SHADOW_PASSWORD"),
-		Listen:   listen,
+		Listen:    listen,
+		Advertise: advertise,
 	}
 }
 
