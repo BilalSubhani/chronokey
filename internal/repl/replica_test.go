@@ -62,8 +62,8 @@ func TestFullResync(t *testing.T) {
 	rdb := "REDIS0011fake-snapshot"
 	set := string(AppendCommand(nil, "SET", "k", "v"))
 	addr := fakePrimary(t, []step{
-		{"PING", "+PONG\r\n"},
 		{"AUTH chronokey secret", "+OK\r\n"},
+		{"PING", "+PONG\r\n"},
 		{"REPLCONF listening-port 7000", "+OK\r\n"},
 		{"REPLCONF capa eof capa psync2", "+OK\r\n"},
 		{"PSYNC ? -1", "\n\n+FULLRESYNC " + replID + " 100\r\n\n\n$EOF:" + testMark + "\r\n" + rdb + testMark},
@@ -140,9 +140,23 @@ func TestPartialResync(t *testing.T) {
 	}
 }
 
+// A primary with requirepass answers everything before AUTH with NOAUTH,
+// so the replica must log in before its first PING.
+func TestAuthBeforePing(t *testing.T) {
+	addr := fakePrimary(t, []step{
+		{"AUTH secret", "+OK\r\n"},
+		{"PING", "+PONG\r\n"},
+		{"REPLCONF capa eof capa psync2", "+OK\r\n"},
+	})
+	rp, err := Dial(context.Background(), ReplicaConfig{Addr: addr, Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp.Close()
+}
+
 func TestAuthFailure(t *testing.T) {
 	addr := fakePrimary(t, []step{
-		{"PING", "+PONG\r\n"},
 		{"AUTH bad", "-WRONGPASS invalid username-password pair\r\n"},
 	})
 	_, err := Dial(context.Background(), ReplicaConfig{Addr: addr, Password: "bad"})
