@@ -105,7 +105,9 @@ func TestDownstreamAuthAndForwarding(t *testing.T) {
 		t.Fatalf("stream %q, err %v", r.Raw(), err)
 	}
 
-	// ACKs from the replica are tracked.
+	// ACKs from the replica are tracked. Before them it sends "\n"
+	// keepalives, as Valkey does while loading a large snapshot.
+	conn.Write([]byte("\n\n"))
 	conn.Write(AppendCommand(nil, "REPLCONF", "ACK", "531", "FACK", "531"))
 	deadline := time.Now().Add(5 * time.Second)
 	for d.AckOffset() != 531 && time.Now().Before(deadline) {
