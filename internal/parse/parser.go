@@ -30,6 +30,16 @@ type Change struct {
 	// Unknown is set when the command isn't in the server's command table
 	// (for example a module loaded after startup), so keys are unknown.
 	Unknown bool `json:"unknown,omitempty"`
+
+	// UnitEnd is the offset after EXEC for a command in a transaction, and
+	// the command's own offset otherwise.
+	UnitEnd int64 `json:"-"`
+	// Replayable is true when the command touches only its one key (see
+	// KeyInfo.SelfContained).
+	Replayable bool `json:"-"`
+	// Args is the full command. It shares memory with the decoded value,
+	// which is not reused.
+	Args [][]byte `json:"-"`
 }
 
 // Parser turns replicated commands into Changes. It is not safe for
@@ -97,20 +107,23 @@ func (p *Parser) Feed(args [][]byte, off int64, now time.Time) ([]Change, error)
 			return nil, fmt.Errorf("EXEC without MULTI at offset %d", off)
 		}
 		out := append([]Change(nil), p.pending...)
+		for i := range out {
+			out[i].UnitEnd = off
+		}
 		p.inTxn, p.txnID, p.pending = false, 0, p.pending[:0]
 		p.advance(off)
 		return out, nil
 	}
 
-	c := Change{Offset: off, Time: now, DB: p.db, TxnID: p.txnID}
+	c := Change{Offset: off, Time: now, DB: p.db, TxnID: p.txnID, UnitEnd: off, Args: args}
 	switch name {
 	case "FLUSHDB":
 		c.Cmd, c.Scope = name, ScopeDB
 	case "FLUSHALL", "SWAPDB":
 		c.Cmd, c.Scope = name, ScopeAll
 	default:
-		keys, cmd, ok := p.table.WriteKeys(args)
-		c.Cmd, c.Keys, c.Unknown = cmd, keys, !ok
+		ki, ok := p.table.Keys(args)
+		c.Cmd, c.Keys, c.Replayable, c.Unknown = ki.Name, ki.Write, ki.SelfContained, !ok
 		if !ok {
 			c.Cmd = name
 		}

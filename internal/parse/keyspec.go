@@ -25,7 +25,9 @@ type command struct {
 // keySpec follows the server's key-spec model: begin_search finds where
 // the keys start, find_keys says how many there are.
 type keySpec struct {
-	write bool // flags include OW, RW or RM: the key may change
+	write   bool // flags include OW, RW or RM: the key may change
+	notKey  bool // flagged not_key: a channel or similar, not a key
+	unknown bool // the server can't locate these keys from the spec
 
 	// begin_search: either a fixed index or the argument after a keyword.
 	index     int
@@ -95,9 +97,11 @@ func parseKeySpec(v repl.Value) (keySpec, error) {
 	var ks keySpec
 	m := pairs(v)
 	for _, f := range m["flags"].Elems {
-		switch string(f.Str) {
+		switch strings.ToUpper(string(f.Str)) {
 		case "OW", "RW", "RM":
 			ks.write = true
+		case "NOT_KEY":
+			ks.notKey = true
 		}
 	}
 
@@ -111,7 +115,7 @@ func parseKeySpec(v repl.Value) (keySpec, error) {
 		ks.startFrom = int(bsSpec["startfrom"].Int)
 	default:
 		// "unknown": the server itself can't find these keys from key specs.
-		ks.write = false
+		ks.write, ks.unknown = false, true
 		return ks, nil
 	}
 
@@ -128,7 +132,7 @@ func parseKeySpec(v repl.Value) (keySpec, error) {
 		ks.firstKey = int(fkSpec["firstkey"].Int)
 		ks.keyStep = int(fkSpec["keystep"].Int)
 	default:
-		ks.write = false
+		ks.write, ks.unknown = false, true
 		return ks, nil
 	}
 	if ks.keyStep < 1 {
@@ -168,13 +172,37 @@ func (t *Table) lookup(args [][]byte) (c *command, name string, ok bool) {
 // WriteKeys returns the keys args may change, following the same
 // algorithm the server uses to find keys from key specs.
 func (t *Table) WriteKeys(args [][]byte) (keys []string, name string, ok bool) {
+	ki, ok := t.Keys(args)
+	return ki.Write, ki.Name, ok
+}
+
+// KeyInfo describes the keys of one command.
+type KeyInfo struct {
+	Name  string   // upper case, with subcommand
+	Write []string // keys the command may change
+	// SelfContained is true when the command names exactly one key, which
+	// it may change, and nothing else: replaying it alone on that key
+	// gives the same result. SINTERSTORE dst a b is not (it reads a and b).
+	SelfContained bool
+}
+
+// Keys returns the key information for args. ok is false for commands
+// the server didn't list.
+func (t *Table) Keys(args [][]byte) (KeyInfo, bool) {
 	c, name, ok := t.lookup(args)
 	if !ok {
-		return nil, "", false
+		return KeyInfo{}, false
 	}
+	ki := KeyInfo{Name: name}
 	argc := len(args)
+	all := map[string]bool{}
+	unknown := false
 	for _, ks := range c.specs {
-		if !ks.write {
+		if ks.notKey {
+			continue
+		}
+		if ks.unknown {
+			unknown = true
 			continue
 		}
 		first, last, step, found := ks.bounds(args)
@@ -182,10 +210,15 @@ func (t *Table) WriteKeys(args [][]byte) (keys []string, name string, ok bool) {
 			continue
 		}
 		for i := first; i <= last && i < argc; i += step {
-			keys = append(keys, string(args[i]))
+			k := string(args[i])
+			all[k] = true
+			if ks.write {
+				ki.Write = append(ki.Write, k)
+			}
 		}
 	}
-	return keys, name, true
+	ki.SelfContained = !unknown && len(all) == 1 && len(ki.Write) >= 1
+	return ki, true
 }
 
 // bounds returns the index of the first and last key and the step.

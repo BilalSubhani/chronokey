@@ -57,8 +57,12 @@ Integration tests run against them when these are set:
 
 ```sh
 set -a; . dev/.env; set +a
-CHRONOKEY_TEST_PRIMARY=127.0.0.1:6379 CHRONOKEY_TEST_SHADOW=127.0.0.1:6380 go test ./...
+CHRONOKEY_TEST_PRIMARY=127.0.0.1:6379 CHRONOKEY_TEST_SHADOW=127.0.0.1:6380 go test -p 1 ./...
 ```
+
+`-p 1` runs the packages one at a time: they share the same servers, and
+some tests (backlog overflow, offset checks) assume no other replica is
+connected.
 
 ## License
 

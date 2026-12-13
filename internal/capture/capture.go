@@ -16,15 +16,23 @@ import (
 
 	"github.com/BilalSubhani/chronokey/internal/parse"
 	"github.com/BilalSubhani/chronokey/internal/repl"
+	"github.com/BilalSubhani/chronokey/internal/store"
 )
 
 // Config configures a capture run.
 type Config struct {
 	Replica repl.ReplicaConfig
 
-	// OnChange is called for every change, in stream order. Returning an
-	// error stops the run.
+	// OnChange, if set, is called for every change, in stream order.
+	// Returning an error stops the run.
 	OnChange func(parse.Change) error
+
+	// Store, if set, receives every change and the checkpoints values are
+	// rebuilt from. It needs Shadow.
+	Store *store.Store
+	// CheckpointEvery is how many replayable changes a key may collect
+	// before a fresh checkpoint. 0 means DefaultCheckpointEvery.
+	CheckpointEvery int
 
 	// OnSync, if set, is called after every successful PSYNC: once at the
 	// start and again after each reconnect.
@@ -74,6 +82,8 @@ type state struct {
 	replID string        // "" forces a full resync
 	parser *parse.Parser // holds the safe offset and selected database
 	shadow *repl.Downstream
+	rec    *recorder // nil without a store
+	syncs  int
 }
 
 // Run follows the primary until ctx ends or a non-retryable error occurs.
@@ -86,6 +96,16 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	log := cfg.Logger
 	st := &state{}
+	if cfg.Store != nil {
+		if cfg.Shadow == nil {
+			return errors.New("recording to a store needs a shadow")
+		}
+		rec, err := newRecorder(cfg.Store, cfg.CheckpointEvery)
+		if err != nil {
+			return err
+		}
+		st.rec = rec
+	}
 	defer func() {
 		if st.shadow != nil {
 			st.shadow.Close()
@@ -190,6 +210,17 @@ func runOnce(ctx context.Context, cfg Config, st *state) (synced bool, err error
 	if cfg.OnSync != nil {
 		cfg.OnSync(res)
 	}
+	st.syncs++
+	if st.rec != nil {
+		defer func() {
+			if cerr := st.rec.commit(); cerr != nil && err == nil {
+				err = errStop{cerr}
+			}
+		}()
+		if err := st.rec.synced(res, st.syncs == 1); err != nil {
+			return true, errStop{err}
+		}
+	}
 
 	if res.Full {
 		if st.parser != nil {
@@ -211,6 +242,16 @@ func runOnce(ctx context.Context, cfg Config, st *state) (synced bool, err error
 		"offset", res.Offset, "snapshot_bytes", res.RDBBytes)
 
 	shadow := st.shadow
+	// The recorder controls the shadow over a normal client connection:
+	// ROLE to see how far it has applied the stream, DUMP for checkpoints.
+	var ctl *repl.Client
+	if st.rec != nil {
+		ctl, err = repl.DialClient(ctx, cfg.Shadow.Addr, cfg.Shadow.User, cfg.Shadow.Password)
+		if err != nil {
+			return true, fmt.Errorf("%w: control connection: %w", errShadowLost, err)
+		}
+		defer ctl.Close()
+	}
 	if shadow != nil {
 		go func() {
 			select {
@@ -226,17 +267,20 @@ func runOnce(ctx context.Context, cfg Config, st *state) (synced bool, err error
 	// Closing the connection is the only way to interrupt a blocked read.
 	go func() { <-ctx.Done(); rp.Close() }()
 
-	return true, follow(ctx, cfg, rp, st.parser, shadow, ackErr)
+	return true, follow(ctx, cfg, rp, st.parser, shadow, st.rec, ctl, ackErr)
 }
 
-// follow reads the stream, forwards it to the shadow and emits changes.
+// follow reads the stream, forwards it to the shadow, records it and emits
+// changes.
 func follow(ctx context.Context, cfg Config, rp *repl.Replica, p *parse.Parser,
-	shadow *repl.Downstream, ackErr <-chan error) error {
+	shadow *repl.Downstream, rec *recorder, ctl *repl.Client, ackErr <-chan error) error {
 
 	// Bytes for the shadow are held until the safe offset reaches them, so
 	// the shadow never sees part of a transaction that a reconnect would
 	// send again. See decision 0008.
 	var pending []byte
+	prevSafe := p.SafeOffset()
+	var lastTime time.Time
 
 	for {
 		v, err := rp.ReadCommand()
@@ -264,20 +308,32 @@ func follow(ctx context.Context, cfg Config, rp *repl.Replica, p *parse.Parser,
 			pending = append(pending, rp.Raw()...)
 		}
 
-		changes, err := p.Feed(args, off, time.Now())
+		// Receive times never go backwards, even if the clock does.
+		now := time.Now()
+		if now.Before(lastTime) {
+			now = lastTime
+		}
+		lastTime = now
+
+		changes, err := p.Feed(args, off, now)
 		if err != nil {
 			return errStop{err}
 		}
-		for _, c := range changes {
-			if err := cfg.OnChange(c); err != nil {
-				return errStop{err}
+		if cfg.OnChange != nil {
+			for _, c := range changes {
+				if err := cfg.OnChange(c); err != nil {
+					return errStop{err}
+				}
 			}
 		}
 		safe := p.SafeOffset()
-		rp.SetAckOffset(safe)
 
 		if shadow != nil && safe == off && len(pending) > 0 {
-			if _, err := shadow.Write(pending); err != nil {
+			if rec != nil {
+				if err := rec.unit(changes, prevSafe, off, pending, shadow, ctl); err != nil {
+					return err
+				}
+			} else if _, err := shadow.Write(pending); err != nil {
 				return fmt.Errorf("%w: %w", errShadowLost, err)
 			}
 			pending = pending[:0]
@@ -287,7 +343,17 @@ func follow(ctx context.Context, cfg Config, rp *repl.Replica, p *parse.Parser,
 					return fmt.Errorf("%w: %w", errShadowLost, err)
 				}
 			}
+			if rec != nil && (rp.Buffered() == 0 || rec.batchUnits >= 1000) {
+				if err := rec.commit(); err != nil {
+					return errStop{err}
+				}
+			}
 		}
+		if safe == off {
+			prevSafe = off
+		}
+		// Acknowledge only what is forwarded and (if recording) stored.
+		rp.SetAckOffset(safe)
 
 		// The primary asks for an immediate ACK with REPLCONF GETACK
 		// (for example for the WAIT command). Answer after counting the
