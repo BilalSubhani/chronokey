@@ -15,6 +15,8 @@
 //	GET    /api/session
 //	DELETE /api/session
 //
+// In public mode (SetPublic) GET requests need no auth.
+//
 // Requests need "Authorization: Bearer <token>" or the session cookie that
 // POST /api/session sets (browsers can't add headers to an EventSource).
 // Times are RFC 3339; positions are store positions.
@@ -48,6 +50,20 @@ type Server struct {
 	restoreToken string
 
 	disk *disk.Monitor // nil: not watched
+
+	public  bool          // reads need no login (public demo)
+	streams chan struct{} // nil: no limit on live streams
+}
+
+// SetPublic lets anyone read without logging in, for a public demo: GET
+// requests need no token or session. Anything else still does, and
+// restore must stay off. At most maxStreams live streams run at once
+// (0: no limit), so idle tabs can't hold every connection.
+func (s *Server) SetPublic(maxStreams int) {
+	s.public = true
+	if maxStreams > 0 {
+		s.streams = make(chan struct{}, maxStreams)
+	}
 }
 
 // WatchDisk adds the disk monitor's status to GET /api/status.
@@ -80,7 +96,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/restore/preview", s.restorePreview)
 	api.HandleFunc("POST /api/restore", s.restoreExecute)
 	api.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true, "public": s.public})
 	})
 	api.HandleFunc("DELETE /api/session", s.logout)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +115,10 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) auth(next http.Handler) http.Handler {
 	want := []byte("Bearer " + s.token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.public && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if h := r.Header.Get("Authorization"); h != "" {
 			if subtle.ConstantTimeCompare([]byte(h), want) != 1 {
 				writeError(w, http.StatusUnauthorized, "wrong API token")

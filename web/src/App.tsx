@@ -43,7 +43,11 @@ export function App() {
           ))}
         </nav>
         <div className="bar-end">
-          <button className="button" onClick={logout}>Log out</button>
+          {session.data.public ? (
+            <span className="badge" title="Anyone can look around; nothing can be changed">Public demo, read-only</span>
+          ) : (
+            <button className="button" onClick={logout}>Log out</button>
+          )}
         </div>
       </header>
       <DiskBanner />
