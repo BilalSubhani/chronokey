@@ -212,3 +212,31 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
   .heat-row { grid-template-columns: 1fr 3rem; }
   .heat-cells { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Restore: a modal sheet. The one destructive button uses the "removed"
+   colour; everything else stays quiet. */
+.button.danger { background: var(--removed); color: var(--surface); border-color: var(--removed); font-weight: 500; }
+.button:disabled { opacity: 0.55; cursor: default; }
+.sheet {
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--ground); color: var(--ink);
+  padding: 1.25rem 1.5rem; width: min(52rem, 100% - 2rem); max-height: calc(100dvh - 2rem);
+}
+.sheet[open] { display: grid; gap: 1rem; align-content: start; }
+.sheet::backdrop { background: color-mix(in srgb, #000 45%, transparent); }
+.sheet h2 { font-size: var(--t-h2); margin: 0; overflow-wrap: anywhere; }
+.sheet p { margin: 0; }
+.sheet-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.sheet-confirm { display: grid; gap: 0.5rem; border-top: 1px solid var(--rule); padding-top: 1rem; }
+.sheet-confirm label { font-weight: 500; }
+.sheet-confirm .input { max-width: 32rem; }
+.sheet-actions { display: flex; gap: 0.6rem; justify-content: flex-end; }
+.plan { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); }
+.plan li + li { border-top: 1px solid var(--rule); }
+.plan summary { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.4rem 0.75rem; cursor: pointer; flex-wrap: wrap; }
+.plan code { overflow-wrap: anywhere; }
+.plan details[open] > .plan-diff, .plan details[open] > p { padding: 0 0.75rem 0.75rem; }
+.plan-diff { display: grid; gap: 0.5rem; }
+.action { font-size: var(--t-small); font-weight: 500; min-width: 6.5rem; }
+.action-restore { color: var(--added); }
+.action-delete { color: var(--removed); }
+.action-none, .action-skip { color: var(--muted); }
