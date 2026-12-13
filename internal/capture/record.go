@@ -51,6 +51,10 @@ type recorder struct {
 	keep  func(key string) bool // nil: every key
 	// maxValue caps stored arguments and DUMP payloads, in bytes; 0: none.
 	maxValue int
+	// paused, if it returns true, stops storing; isPaused remembers that a
+	// pause barrier was written.
+	paused   func() bool
+	isPaused bool
 
 	shift   int64
 	lastPos int64
@@ -219,6 +223,10 @@ func (r *recorder) flush(shadow *repl.Downstream, ctl *repl.Client) error {
 //   - one pause after the segment for keys due a periodic checkpoint
 //     (checkpoints are exact at any boundary, so they can wait).
 func (r *recorder) segment(units []queuedUnit, shadow *repl.Downstream, ctl *repl.Client) error {
+	if r.paused != nil && r.paused() {
+		return r.skip(units, shadow)
+	}
+	r.isPaused = false
 	var pre []dbKey
 	seen := map[dbKey]bool{}
 	for _, u := range units {
@@ -294,6 +302,29 @@ func (r *recorder) segment(units []queuedUnit, shadow *repl.Downstream, ctl *rep
 		if err := r.checkpoint(due, units[len(units)-1].off, ctl); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// skip forwards units to the shadow without storing them. The first
+// skipped unit gets an Unknown barrier, so no rebuild crosses the gap, and
+// every key needs a fresh checkpoint once storing resumes.
+func (r *recorder) skip(units []queuedUnit, shadow *repl.Downstream) error {
+	if !r.isPaused {
+		r.isPaused = true
+		if r.batch == nil {
+			r.batch = r.st.NewBatch()
+		}
+		// Inside the first skipped unit: no op is stored at that position.
+		r.batch.AddBarrier(store.Barrier{Offset: r.pos(units[0].prevSafe) + 1, Time: time.Now(), Kind: store.Unknown,
+			Reason: "recording paused (disk nearly full)"})
+		clear(r.sinceCheckpoint)
+	}
+	for _, u := range units {
+		if _, err := shadow.Write(r.raw[u.rawStart : u.rawStart+u.rawN]); err != nil {
+			return fmt.Errorf("%w: %w", errShadowLost, err)
+		}
+		r.lastPos = max(r.lastPos, r.pos(u.off))
 	}
 	return nil
 }

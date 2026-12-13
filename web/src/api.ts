@@ -100,6 +100,16 @@ export interface Plan {
   items: PlanItem[];
 }
 
+export interface DiskStatus {
+  state: "ok" | "warn" | "paused";
+  reason?: string;
+  store_bytes: number;
+  disk_total?: number;
+  disk_free?: number;
+  disk_used_pct?: number;
+  checked: string;
+}
+
 const keyPath = (key: string) => `/api/keys/${encodeURIComponent(key)}`;
 
 export const api = {
@@ -122,6 +132,7 @@ export const api = {
     call<{ changes: FeedChange[]; next?: number }>(`/api/changes?${qs(p)}`),
   heatmap: (p: { db?: number; match?: string; from?: string; to?: string; buckets?: number; top?: number }) =>
     call<Heatmap>(`/api/heatmap?${qs(p)}`),
+  status: () => call<{ restore: boolean; disk?: DiskStatus }>("/api/status"),
   restoreStatus: () => call<{ enabled: boolean }>("/api/restore"),
   restorePreview: (req: { db: number; key?: string; match?: string; pos?: number; t?: string }) =>
     call<Plan>("/api/restore/preview", { method: "POST", body: JSON.stringify(req) }),

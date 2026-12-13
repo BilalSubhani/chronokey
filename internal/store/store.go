@@ -118,6 +118,9 @@ func Open(dir string) (*Store, error) {
 	return s, nil
 }
 
+// DiskUsage returns the bytes the store takes on disk.
+func (s *Store) DiskUsage() int64 { return int64(s.db.Metrics().DiskSpaceUsage()) }
+
 // Close flushes and closes the store.
 func (s *Store) Close() error { return s.db.Close() }
 

@@ -46,7 +46,31 @@ export function App() {
           <button className="button" onClick={logout}>Log out</button>
         </div>
       </header>
+      <DiskBanner />
       {route.view === "changes" ? <ChangesView /> : route.view === "live" ? <LiveView /> : route.view === "heatmap" ? <HeatmapView /> : <KeysView />}
+    </div>
+  );
+}
+
+// DiskBanner warns when the disk is filling up, and says plainly when
+// recording has paused. Empty (and zero height) otherwise.
+function DiskBanner() {
+  const status = useQuery({ queryKey: ["status"], queryFn: api.status, refetchInterval: 60_000 });
+  const d = status.data?.disk;
+  return (
+    <div aria-live="polite" className={d && d.state !== "ok" ? `banner banner-${d.state}` : undefined}>
+      {d?.state === "paused" && (
+        <>
+          <strong>Recording is paused:</strong> {d.reason}. New changes aren't being kept. It resumes by
+          itself when there is room again; shorten <code>-retain</code> or free up space.
+        </>
+      )}
+      {d?.state === "warn" && (
+        <>
+          <strong>Running out of space:</strong> {d.reason}. Shorten <code>-retain</code>, record fewer keys,
+          or add disk before recording pauses.
+        </>
+      )}
     </div>
   );
 }

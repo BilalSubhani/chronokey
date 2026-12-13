@@ -82,3 +82,10 @@ func TestRestoreChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestStatus(t *testing.T) {
+	srv, _ := newTestServer(t)
+	if code, body := get(t, srv.URL+"/api/status", "secret-token"); code != http.StatusOK || body["restore"] != false || body["disk"] != nil {
+		t.Errorf("status without a disk monitor: %d %v", code, body)
+	}
+}
