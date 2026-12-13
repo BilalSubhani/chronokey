@@ -107,7 +107,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/keys/{key}/history", s.history)
 	api.HandleFunc("GET /api/keys/{key}/at", s.at)
 	api.HandleFunc("GET /api/changes", s.changes)
-	api.HandleFunc("GET /api/heatmap", s.heatmap)
+	// Many viewers ask for the same heatmap; it scans every change in its
+	// window, so share each answer for a few seconds.
+	api.HandleFunc("GET /api/heatmap", newShortCache(5*time.Second, 64).wrap(s.heatmap))
 	api.HandleFunc("GET /api/stream", s.stream)
 	api.HandleFunc("GET /api/status", s.status)
 	api.HandleFunc("GET /api/restore", s.restoreStatus)

@@ -33,6 +33,7 @@ Copy [template.md](template.md) and use the next number.
 | [0023](0023-public-read-only-mode.md) | Public read-only mode for the demo | Accepted |
 | [0024](0024-container-image.md) | Container image and Compose files for self-hosting | Accepted |
 | [0025](0025-versioning-and-releases.md) | Versioning and releases | Accepted |
+| [0026](0026-share-heatmap-answers.md) | Share heatmap answers between viewers for 5 seconds | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,
