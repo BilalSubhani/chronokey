@@ -85,6 +85,9 @@ export function ChangesView() {
 
 const keep = 500;
 
+// Most new rows per quarter second that still get highlighted.
+const calmBatch = 10;
+
 // LiveView follows new changes as they're recorded.
 export function LiveView() {
   const [match, setMatch] = useState("");
@@ -116,7 +119,9 @@ export function LiveView() {
       const batch = pending.current.reverse();
       pending.current = [];
       setChanges((cur) => {
-        seenAt.current = cur[0]?.position ?? 0;
+        // Highlight arrivals only while they can be told apart: at hundreds
+        // a second every row would be lit all the time.
+        seenAt.current = batch.length > calmBatch ? Infinity : (cur[0]?.position ?? 0);
         return [...batch, ...cur].slice(0, keep);
       });
     }, 250);
