@@ -30,6 +30,11 @@ chronokey tail -primary 127.0.0.1:6379 -user chronokey
 Every change is printed as one JSON line: offset, database, command, keys,
 and a transaction ID for commands inside MULTI/EXEC.
 
+Add `-shadow 127.0.0.1:6380` to keep a shadow Valkey in sync. Chronokey
+sets it up itself (`CONFIG SET masterauth` with a random per-run password,
+then `REPLICAOF`), so use a dedicated, empty Valkey for it: its data is
+replaced by the primary's.
+
 ## Build
 
 ```sh
@@ -47,6 +52,13 @@ docker compose -f dev/compose.yaml up -d --wait
 ```
 
 The primary listens on 127.0.0.1:6379, the shadow on 127.0.0.1:6380.
+
+Integration tests run against them when these are set:
+
+```sh
+set -a; . dev/.env; set +a
+CHRONOKEY_TEST_PRIMARY=127.0.0.1:6379 CHRONOKEY_TEST_SHADOW=127.0.0.1:6380 go test ./...
+```
 
 ## License
 

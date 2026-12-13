@@ -25,8 +25,10 @@ const usage = `Usage:
   chronokey tail [flags]   follow a primary and print every change as JSON
   chronokey version        print the version
 
-The replication password is read from CHRONOKEY_REPL_PASSWORD, not a flag,
-so it doesn't show up in the process list or shell history.
+Passwords are read from the environment, not flags, so they don't show up
+in the process list or shell history:
+  CHRONOKEY_REPL_PASSWORD    the primary's replication user
+  CHRONOKEY_SHADOW_PASSWORD  the shadow's default user, if it has one
 `
 
 func main() {
@@ -54,6 +56,8 @@ func runTail(args []string) error {
 	fs := flag.NewFlagSet("tail", flag.ExitOnError)
 	primary := fs.String("primary", "127.0.0.1:6379", "primary address (host:port)")
 	user := fs.String("user", "chronokey", "ACL user for replication (empty for the default user)")
+	shadow := fs.String("shadow", "", "shadow Valkey address (host:port); empty runs without a shadow")
+	shadowListen := fs.String("shadow-listen", "127.0.0.1:0", "where Chronokey accepts the shadow's replication connection")
 	fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -70,6 +74,18 @@ func runTail(args []string) error {
 			Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
 		},
 		OnChange: func(c parse.Change) error { return out.Encode(c) },
+		Shadow:   shadowConfig(*shadow, *shadowListen),
 		Logger:   log,
 	})
+}
+
+func shadowConfig(addr, listen string) *capture.ShadowConfig {
+	if addr == "" {
+		return nil
+	}
+	return &capture.ShadowConfig{
+		Addr:     addr,
+		Password: os.Getenv("CHRONOKEY_SHADOW_PASSWORD"),
+		Listen:   listen,
+	}
 }

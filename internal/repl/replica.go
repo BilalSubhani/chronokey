@@ -105,10 +105,16 @@ func (rp *Replica) handshake(cfg ReplicaConfig) error {
 	return nil
 }
 
+// SnapshotFunc is called on a full resync, after the primary has said
+// where the stream starts and before the snapshot arrives. It returns
+// where to copy the snapshot payload; nil discards it.
+type SnapshotFunc func(SyncResult) (io.Writer, error)
+
 // PSync asks the primary for the stream. replID and offset are the last
 // replication ID and offset this replica processed; pass "" and -1 the
-// first time. On a full resync the snapshot payload is copied to rdb.
-func (rp *Replica) PSync(replID string, offset int64, rdb io.Writer) (SyncResult, error) {
+// first time. On a full resync, snapshot (which may be nil) chooses where
+// the payload goes.
+func (rp *Replica) PSync(replID string, offset int64, snapshot SnapshotFunc) (SyncResult, error) {
 	if replID == "" {
 		replID, offset = "?", -2 // sends "PSYNC ? -1"
 	}
@@ -140,11 +146,21 @@ func (rp *Replica) PSync(replID string, offset int64, rdb io.Writer) (SyncResult
 		if err != nil {
 			return SyncResult{}, fmt.Errorf("%w: bad FULLRESYNC offset %q", ErrProtocol, fields[2])
 		}
-		n, err := rp.r.ReadRDB(rdb)
+		res = SyncResult{Full: true, ReplID: fields[1], Offset: off}
+		var w io.Writer = io.Discard
+		if snapshot != nil {
+			if w, err = snapshot(res); err != nil {
+				return SyncResult{}, err
+			}
+			if w == nil {
+				w = io.Discard
+			}
+		}
+		n, err := rp.r.ReadRDB(w)
 		if err != nil {
 			return SyncResult{}, fmt.Errorf("reading RDB after %d bytes: %w", n, err)
 		}
-		res = SyncResult{Full: true, ReplID: fields[1], Offset: off, RDBBytes: n}
+		res.RDBBytes = n
 
 	case len(fields) >= 1 && fields[0] == "CONTINUE":
 		// "+CONTINUE <new id>" after a failover, plain "+CONTINUE" otherwise.
@@ -181,6 +197,9 @@ func (rp *Replica) AckOffset() int64 { return rp.ackOffset.Load() }
 // Raw returns its exact bytes until the next call. Only one goroutine
 // may read.
 func (rp *Replica) ReadCommand() (Value, error) { return rp.r.ReadValue() }
+
+// Buffered returns how many stream bytes have arrived but are not read yet.
+func (rp *Replica) Buffered() int { return rp.r.Buffered() }
 
 // Raw returns the exact bytes of the command last returned by ReadCommand.
 func (rp *Replica) Raw() []byte { return rp.r.Raw() }
@@ -244,18 +263,28 @@ func (rp *Replica) send(args ...string) error {
 }
 
 // idleConn sets a fresh deadline before every read and write, so a silent
-// primary is detected without limiting how long a large snapshot may take.
+// peer is detected without limiting how long a large snapshot may take.
+// If hard is set, deadlines never go past it.
 type idleConn struct {
 	net.Conn
 	idle time.Duration
+	hard time.Time
+}
+
+func (c *idleConn) deadline() time.Time {
+	d := time.Now().Add(c.idle)
+	if !c.hard.IsZero() && c.hard.Before(d) {
+		return c.hard
+	}
+	return d
 }
 
 func (c *idleConn) Read(p []byte) (int, error) {
-	c.Conn.SetReadDeadline(time.Now().Add(c.idle))
+	c.Conn.SetReadDeadline(c.deadline())
 	return c.Conn.Read(p)
 }
 
 func (c *idleConn) Write(p []byte) (int, error) {
-	c.Conn.SetWriteDeadline(time.Now().Add(c.idle))
+	c.Conn.SetWriteDeadline(c.deadline())
 	return c.Conn.Write(p)
 }
