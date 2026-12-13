@@ -26,6 +26,7 @@ Copy [template.md](template.md) and use the next number.
 | [0016](0016-browser-sessions.md) | Browser login with an in-memory session cookie | Accepted |
 | [0017](0017-web-ui-stack.md) | Web UI: React + Vite, embedded in the binary | Accepted |
 | [0018](0018-restore.md) | Restore: preview, then an all-or-nothing write to the primary | Accepted |
+| [0019](0019-key-filters.md) | Key filters: decided when recording, set by flags | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,

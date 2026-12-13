@@ -33,6 +33,9 @@ type Config struct {
 	// CheckpointEvery is how many replayable changes a key may collect
 	// before a fresh checkpoint. 0 means DefaultCheckpointEvery.
 	CheckpointEvery int
+	// Record, if set, decides which keys the store keeps history for (see
+	// KeyFilter). Other keys are still forwarded to the shadow.
+	Record func(key string) bool
 
 	// OnSync, if set, is called after every successful PSYNC: once at the
 	// start and again after each reconnect.
@@ -100,7 +103,7 @@ func Run(ctx context.Context, cfg Config) error {
 		if cfg.Shadow == nil {
 			return errors.New("recording to a store needs a shadow")
 		}
-		rec, err := newRecorder(cfg.Store, cfg.CheckpointEvery)
+		rec, err := newRecorder(cfg.Store, cfg.CheckpointEvery, cfg.Record)
 		if err != nil {
 			return err
 		}

@@ -107,6 +107,9 @@ func runServe(args []string) error {
 	listen := fs.String("listen", "127.0.0.1:7379", "API address; keep it on localhost unless it is behind a proxy with TLS")
 	every := fs.Int("checkpoint-every", capture.DefaultCheckpointEvery, "checkpoint a key after this many changes")
 	cpuProfile := fs.String("cpuprofile", "", "write a CPU profile to this file (for performance work)")
+	var track, skip patterns
+	fs.Var(&track, "track", "record only keys matching this pattern (repeat for more; default: every key)")
+	fs.Var(&skip, "skip", "don't record keys matching this pattern (repeat for more; wins over -track)")
 	restoreOn := fs.Bool("restore", false, "allow restoring keys on the primary (needs CHRONOKEY_RESTORE_PASSWORD; see docs/decisions/0018-restore.md)")
 	restoreUser := fs.String("restore-user", "chronokey-restore", "ACL user for restore writes")
 	fs.Parse(args)
@@ -177,12 +180,25 @@ func runServe(args []string) error {
 		Shadow:          shadowConfig(*shadow, *shadowListen),
 		Store:           st,
 		CheckpointEvery: *every,
+		Record:          capture.KeyFilter(track, skip),
 		Logger:          log,
 	})
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	srv.Shutdown(sctx)
 	return err
+}
+
+// patterns is a repeatable flag of key patterns.
+type patterns []string
+
+func (p *patterns) String() string { return strings.Join(*p, ",") }
+func (p *patterns) Set(v string) error {
+	if v == "" {
+		return errors.New("empty pattern")
+	}
+	*p = append(*p, v)
+	return nil
 }
 
 // routes sends /api/ to the API and everything else to the web UI.
