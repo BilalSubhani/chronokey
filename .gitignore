@@ -8,6 +8,7 @@ coverage.*
 
 # Local data (Pebble stores, SQLite, RDB/AOF files)
 /data/
+chronokey-data/
 *.db
 *.rdb
 *.aof
