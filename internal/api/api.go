@@ -7,6 +7,9 @@
 //	GET    /api/changes?db=&match=&before=&since=&limit=
 //	GET    /api/heatmap?db=&match=&from=&to=&buckets=&top=
 //	GET    /api/stream?db=&match=&after=  (server-sent events)
+//	GET    /api/restore                   ({"enabled": bool})
+//	POST   /api/restore/preview           ({"db", "key" or "match", "t" or "pos"})
+//	POST   /api/restore                   ({"plan", "restore_token"})
 //	POST   /api/session                   (log in: {"token": "..."})
 //	GET    /api/session
 //	DELETE /api/session
@@ -27,6 +30,7 @@ import (
 	"time"
 
 	"github.com/BilalSubhani/chronokey/internal/reconstruct"
+	"github.com/BilalSubhani/chronokey/internal/restore"
 	"github.com/BilalSubhani/chronokey/internal/store"
 )
 
@@ -37,6 +41,9 @@ type Server struct {
 	token    string
 	log      *slog.Logger
 	sessions *sessions
+
+	restorer     *restore.Restorer // nil: restore is off
+	restoreToken string
 }
 
 // New returns a Server. token must not be empty.
@@ -53,6 +60,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/changes", s.changes)
 	api.HandleFunc("GET /api/heatmap", s.heatmap)
 	api.HandleFunc("GET /api/stream", s.stream)
+	api.HandleFunc("GET /api/restore", s.restoreStatus)
+	api.HandleFunc("POST /api/restore/preview", s.restorePreview)
+	api.HandleFunc("POST /api/restore", s.restoreExecute)
 	api.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
 	})

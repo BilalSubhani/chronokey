@@ -24,6 +24,23 @@ services:
       # Read-only command metadata: key specs tell Chronokey which
       # arguments of each command are keys.
       - +command|info
+      # Restore (serve -restore) logs in as a separate user that can only
+      # read and replace values. Narrow "~*" to limit which keys it may
+      # touch, or remove the user to turn restore off.
+      - --user
+      - chronokey-restore
+      - "on"
+      - ">${CHRONOKEY_RESTORE_PASSWORD:?set CHRONOKEY_RESTORE_PASSWORD in dev/.env}"
+      - "~*"
+      - +select
+      - +dump
+      - +pexpiretime
+      - +watch
+      - +unwatch
+      - +multi
+      - +exec
+      - +restore
+      - +del
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:

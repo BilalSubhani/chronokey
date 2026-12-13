@@ -288,3 +288,38 @@ func (r *Rebuilder) dropClient() {
 		r.c = nil
 	}
 }
+
+// Render turns a DUMP payload into a readable value by restoring it on the
+// scratch instance. expireAt is absolute Unix ms, or -1 for no expiry.
+func (r *Rebuilder) Render(ctx context.Context, key string, dump []byte, expireAt int64) (Value, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.client(ctx)
+	if err != nil {
+		return Value{}, err
+	}
+	ttl, abs := "0", []string{}
+	if expireAt >= 0 {
+		ttl, abs = strconv.FormatInt(expireAt, 10), []string{"ABSTTL"}
+	}
+	replies, err := c.Pipeline([][]string{
+		{"FLUSHALL", "SYNC"},
+		append([]string{"RESTORE", key, ttl, string(dump)}, abs...),
+		{"TYPE", key},
+	})
+	if err != nil {
+		r.dropClient()
+		return Value{}, fmt.Errorf("scratch: %w", err)
+	}
+	for _, v := range replies {
+		if v.Kind == repl.Error {
+			return Value{}, fmt.Errorf("scratch: %s", v.Str)
+		}
+	}
+	v := Value{Exists: true, Type: string(replies[2].Str), ExpireAt: expireAt, Dump: dump}
+	if v.Data, err = render(c, key, v.Type); err != nil {
+		r.dropClient()
+		return Value{}, err
+	}
+	return v, nil
+}
