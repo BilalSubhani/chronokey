@@ -26,6 +26,7 @@ type proxy struct {
 	conns    []net.Conn
 	cutAfter []byte
 	cut      chan struct{} // closed when a pattern cut happened
+	paused   bool          // refuse new connections
 }
 
 func newProxy(t *testing.T, target string) *proxy {
@@ -40,6 +41,13 @@ func newProxy(t *testing.T, target string) *proxy {
 			c, err := ln.Accept()
 			if err != nil {
 				return
+			}
+			p.mu.Lock()
+			paused := p.paused
+			p.mu.Unlock()
+			if paused {
+				c.Close()
+				continue
 			}
 			go p.serve(c)
 		}
@@ -104,6 +112,13 @@ func (p *proxy) cutAll() {
 		c.Close()
 	}
 	p.conns = nil
+}
+
+// setPaused makes the proxy refuse (true) or accept (false) new connections.
+func (p *proxy) setPaused(v bool) {
+	p.mu.Lock()
+	p.paused = v
+	p.mu.Unlock()
 }
 
 func (p *proxy) cutAfterBytes(pat []byte) <-chan struct{} {
@@ -260,6 +275,134 @@ func TestReconnectResumes(t *testing.T) {
 	if string(pv.Str) != "1" || string(sv.Str) != "1" {
 		t.Errorf("txn-db4 in db 4: primary %q, shadow %q", pv.Str, sv.Str)
 	}
+
+	cancel()
+	<-runErr
+}
+
+// TestReconnectFallsBackToFullResync keeps Chronokey away from the primary
+// while more data is written than the primary's backlog holds. The primary
+// then can't resume, so Chronokey must do a full resync, rebuild the shadow
+// from the new snapshot, and carry on logging.
+func TestReconnectFallsBackToFullResync(t *testing.T) {
+	addr, shadowAddr := os.Getenv("CHRONOKEY_TEST_PRIMARY"), os.Getenv("CHRONOKEY_TEST_SHADOW")
+	if addr == "" || shadowAddr == "" {
+		t.Skip("CHRONOKEY_TEST_PRIMARY or CHRONOKEY_TEST_SHADOW not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	admin, err := repl.DialClient(ctx, addr, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	// Shrink the backlog to the minimum (16 KB) for this test only.
+	v, err := admin.Do("CONFIG", "GET", "repl-backlog-size")
+	if err != nil || len(v.Elems) != 2 {
+		t.Fatalf("CONFIG GET repl-backlog-size: %v %+v", err, v)
+	}
+	orig := string(v.Elems[1].Str)
+	if _, err := admin.Do("CONFIG", "SET", "repl-backlog-size", "16384"); err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Do("CONFIG", "SET", "repl-backlog-size", orig)
+
+	px := newProxy(t, addr)
+	prefix := "chronokey-fullresync-test:" + strconv.FormatInt(time.Now().UnixNano(), 10) + ":"
+
+	var mu sync.Mutex
+	var syncs []repl.SyncResult
+	seen := map[string]bool{}
+	runErr := make(chan error, 1)
+	go func() {
+		runErr <- Run(ctx, Config{
+			Replica: repl.ReplicaConfig{
+				Addr: px.addr(), User: "chronokey",
+				Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
+			},
+			Shadow: &ShadowConfig{Addr: shadowAddr},
+			OnSync: func(r repl.SyncResult) { mu.Lock(); syncs = append(syncs, r); mu.Unlock() },
+			OnChange: func(c parse.Change) error {
+				if len(c.Keys) == 1 {
+					mu.Lock()
+					seen[c.Keys[0]] = true
+					mu.Unlock()
+				}
+				return nil
+			},
+		})
+	}()
+	waitFor := func(what string, cond func() bool) {
+		t.Helper()
+		for {
+			mu.Lock()
+			ok := cond()
+			mu.Unlock()
+			if ok {
+				return
+			}
+			select {
+			case err := <-runErr:
+				t.Fatalf("Run stopped while waiting for %s: %v", what, err)
+			case <-ctx.Done():
+				t.Fatalf("timed out waiting for %s", what)
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+	}
+
+	c := dial(t, addr)
+	waitFor("first sync", func() bool { return len(syncs) == 1 })
+	waitFor("stream", func() bool {
+		c.do(t, "SET", prefix+"ready", "1")
+		return seen[prefix+"ready"]
+	})
+
+	// Disconnect and stay away while ~200 KB is written, far more than the
+	// 16 KB backlog.
+	px.setPaused(true)
+	px.cutAll()
+	big := strings.Repeat("x", 1000)
+	for i := range 200 {
+		c.do(t, "SET", prefix+"gap"+strconv.Itoa(i), big)
+	}
+	px.setPaused(false)
+
+	waitFor("full resync", func() bool { return len(syncs) >= 2 })
+	mu.Lock()
+	if !syncs[len(syncs)-1].Full {
+		t.Errorf("reconnect after backlog overflow: got +CONTINUE, want a full resync")
+	}
+	mu.Unlock()
+
+	// Writes after the full resync are logged, and the shadow (rebuilt from
+	// the new snapshot) has the data written during the gap.
+	waitFor("change after full resync", func() bool {
+		c.do(t, "SET", prefix+"after", "1")
+		return seen[prefix+"after"]
+	})
+	shadow, err := repl.DialClient(ctx, shadowAddr, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shadow.Close()
+	waitFor("shadow catch-up", func() bool {
+		sv, _ := shadow.Do("INFO", "replication")
+		return fieldInt(string(sv.Str), "master_repl_offset") >= replOffset(t, admin)
+	})
+	for _, k := range []string{"gap0", "gap199", "after"} {
+		pv, _ := admin.Do("GET", prefix+k)
+		sv, _ := shadow.Do("GET", prefix+k)
+		if string(pv.Str) != string(sv.Str) {
+			t.Errorf("%s: primary %d bytes, shadow %d bytes", k, len(pv.Str), len(sv.Str))
+		}
+	}
+	keys := []string{"DEL", prefix + "ready", prefix + "after"}
+	for i := range 200 {
+		keys = append(keys, prefix+"gap"+strconv.Itoa(i))
+	}
+	admin.Do(keys...)
 
 	cancel()
 	<-runErr
