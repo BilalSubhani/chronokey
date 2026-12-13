@@ -22,6 +22,7 @@ Copy [template.md](template.md) and use the next number.
 | [0012](0012-exact-checkpoints-by-pausing-the-shadow.md) | Exact checkpoints by pausing the shadow | Accepted |
 | [0013](0013-scratch-valkey-in-import-mode.md) | Rebuild values in a scratch Valkey running in import mode | Accepted |
 | [0014](0014-api-security-defaults.md) | API security defaults: localhost and a token | Accepted |
+| [0015](0015-batch-units-between-checkpoint-pauses.md) | Batch units between checkpoint pauses | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,
