@@ -213,6 +213,21 @@ CHRONOKEY_TEST_PRIMARY=127.0.0.1:6379 CHRONOKEY_TEST_SHADOW=127.0.0.1:6380 \
 some tests (backlog overflow, offset checks) assume no other replica is
 connected.
 
+### Smoke, timing and load tests
+
+```sh
+bench/smoke.sh https://demo.example.com              # every endpoint answers; exits 1 if not
+go run ./bench/timing -api http://127.0.0.1:7379 -primary 127.0.0.1:6379
+docker run --rm --network host -v "$PWD/bench/load:/load" \
+  -e BASE=http://127.0.0.1:7379 -e TOKEN=... -e VUS=100 grafana/k6 run /load/visitors.js
+```
+
+`timing` prints a Markdown report: how long a write takes to show up in
+history, value-at-a-moment latency by changes replayed, and read latency.
+`visitors.js` simulates people browsing the UI (open a key, scrub its
+timeline, look at changes and the heatmap); aim it at Chronokey directly,
+since a proxy's per-IP limit would turn one load generator away.
+
 ### Demo traffic
 
 `demo/` is a fake shop that writes realistic traffic to a primary:
