@@ -42,7 +42,8 @@ type Parser struct {
 	txnID   int64
 	pending []Change
 
-	safe int64
+	safe   int64
+	safeDB int // database selected at the safe offset
 }
 
 // NewParser returns a Parser that starts at replication offset start
@@ -125,6 +126,16 @@ func (p *Parser) Feed(args [][]byte, off int64, now time.Time) ([]Change, error)
 
 func (p *Parser) advance(off int64) {
 	if !p.inTxn {
-		p.safe = off
+		p.safe, p.safeDB = off, p.db
 	}
+}
+
+// Resume prepares the parser for a partial resync from SafeOffset, with
+// the command table freshly loaded from the primary. It drops an
+// unfinished transaction (the primary will send it again from MULTI) and
+// restores the database that was selected at the safe offset.
+func (p *Parser) Resume(t *Table) {
+	p.table = t
+	p.db = p.safeDB
+	p.inTxn, p.txnID, p.pending = false, 0, p.pending[:0]
 }
