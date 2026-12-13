@@ -110,6 +110,7 @@ func runServe(args []string) error {
 	var track, skip patterns
 	fs.Var(&track, "track", "record only keys matching this pattern (repeat for more; default: every key)")
 	fs.Var(&skip, "skip", "don't record keys matching this pattern (repeat for more; wins over -track)")
+	maxValue := sizeFlag(fs, "max-value", 1<<20, "keep at most this much per change or value (512KiB, 1MiB, 0 for no cap); above it only the size and a hash are kept")
 	restoreOn := fs.Bool("restore", false, "allow restoring keys on the primary (needs CHRONOKEY_RESTORE_PASSWORD; see docs/decisions/0018-restore.md)")
 	restoreUser := fs.String("restore-user", "chronokey-restore", "ACL user for restore writes")
 	fs.Parse(args)
@@ -181,12 +182,49 @@ func runServe(args []string) error {
 		Store:           st,
 		CheckpointEvery: *every,
 		Record:          capture.KeyFilter(track, skip),
+		MaxValue:        int(*maxValue),
 		Logger:          log,
 	})
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	srv.Shutdown(sctx)
 	return err
+}
+
+// size is a byte count flag that accepts units: 1048576, 512KiB, 1MiB,
+// 1MB (decimal units are powers of 1000).
+type size int64
+
+func sizeFlag(fs *flag.FlagSet, name string, def int64, usage string) *size {
+	s := size(def)
+	fs.Var(&s, name, usage)
+	return &s
+}
+
+func (s *size) String() string { return strconv.FormatInt(int64(*s), 10) }
+func (s *size) Set(v string) error {
+	n, err := parseSize(v)
+	*s = size(n)
+	return err
+}
+
+func parseSize(v string) (int64, error) {
+	units := []struct {
+		suffix string
+		mult   int64
+	}{{"KiB", 1 << 10}, {"MiB", 1 << 20}, {"GiB", 1 << 30}, {"KB", 1e3}, {"MB", 1e6}, {"GB", 1e9}, {"B", 1}}
+	orig, mult := v, int64(1)
+	for _, u := range units {
+		if strings.HasSuffix(v, u.suffix) {
+			v, mult = strings.TrimSuffix(v, u.suffix), u.mult
+			break
+		}
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil || n < 0 || n > (1<<62)/mult {
+		return 0, fmt.Errorf("bad size %q: want a number with an optional unit like 512KiB or 1MiB", orig)
+	}
+	return n * mult, nil
 }
 
 // patterns is a repeatable flag of key patterns.

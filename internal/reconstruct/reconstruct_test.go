@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -460,4 +461,26 @@ func TestRebuildUnderLoad(t *testing.T) {
 	primary.Do(del...)
 	cancel()
 	<-runErr
+}
+
+// A value above the size cap can't be rebuilt; the error says why. No
+// scratch is needed to find that out.
+func TestTooLarge(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	b := st.NewBatch()
+	b.AddCheckpoint(store.Checkpoint{Offset: 10, Time: time.Now(), Key: "big", Exists: true, ExpireAt: -1,
+		Size: 3 << 20, Hash: make([]byte, 32)})
+	if err := b.Commit(true); err != nil {
+		t.Fatal(err)
+	}
+	rb := New(st, "127.0.0.1:1", "", "")
+	defer rb.Close()
+	_, err = rb.At(context.Background(), 0, "big", 10)
+	if !errors.Is(err, ErrTooLarge) || !strings.Contains(err.Error(), "3145728 bytes") {
+		t.Errorf("err = %v, want ErrTooLarge with the size", err)
+	}
 }

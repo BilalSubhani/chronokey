@@ -24,6 +24,10 @@ var (
 	// unlisted command) lies between the last checkpoint and the requested
 	// position, so the value can't be known.
 	ErrInterrupted = errors.New("history interrupted before that time")
+	// ErrTooLarge means the value was above the recording size cap at the
+	// last checkpoint before the requested position: only its size and
+	// hash were kept.
+	ErrTooLarge = errors.New("value larger than the recording size cap")
 )
 
 // Value is a key's state at one position.
@@ -104,6 +108,9 @@ func (r *Rebuilder) At(ctx context.Context, db int, key string, pos int64) (Valu
 	}
 	if err != nil {
 		return Value{}, err
+	}
+	if cp.TooLarge() {
+		return Value{}, fmt.Errorf("%w: only its size (%d bytes) and a hash were kept", ErrTooLarge, cp.Size)
 	}
 
 	// Steps to replay after the checkpoint, in position order: the key's

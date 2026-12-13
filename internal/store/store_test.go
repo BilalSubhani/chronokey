@@ -217,3 +217,21 @@ func TestLastPosition(t *testing.T) {
 		t.Errorf("LastPosition = %d, want 70", p)
 	}
 }
+
+func TestCheckpointTooLarge(t *testing.T) {
+	s := openTest(t)
+	b := s.NewBatch()
+	h := make([]byte, 32)
+	h[0] = 7
+	b.AddCheckpoint(Checkpoint{Offset: 10, Time: t0, Key: "big", Exists: true, ExpireAt: -1, Size: 5 << 20, Hash: h})
+	b.AddCheckpoint(Checkpoint{Offset: 10, Time: t0, Key: "small", Exists: true, ExpireAt: -1, Dump: []byte("x")})
+	commit(t, b)
+	big, err := s.CheckpointAtOrBefore(0, "big", 10)
+	if err != nil || !big.TooLarge() || big.Size != 5<<20 || big.Hash[0] != 7 || len(big.Dump) != 0 {
+		t.Errorf("big: %+v, %v", big, err)
+	}
+	small, err := s.CheckpointAtOrBefore(0, "small", 10)
+	if err != nil || small.TooLarge() || string(small.Dump) != "x" {
+		t.Errorf("small: %+v, %v", small, err)
+	}
+}

@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strconv"
@@ -47,6 +48,8 @@ type recorder struct {
 	st    *store.Store
 	every int
 	keep  func(key string) bool // nil: every key
+	// maxValue caps stored arguments and DUMP payloads, in bytes; 0: none.
+	maxValue int
 
 	shift   int64
 	lastPos int64
@@ -62,7 +65,7 @@ type recorder struct {
 	raw   []byte       // their bytes
 }
 
-func newRecorder(st *store.Store, every int, keep func(string) bool) (*recorder, error) {
+func newRecorder(st *store.Store, every int, keep func(string) bool, maxValue int) (*recorder, error) {
 	last, err := st.LastPosition()
 	if err != nil {
 		return nil, err
@@ -70,7 +73,7 @@ func newRecorder(st *store.Store, every int, keep func(string) bool) (*recorder,
 	if every <= 0 {
 		every = DefaultCheckpointEvery
 	}
-	return &recorder{st: st, every: every, keep: keep, lastPos: last, sinceCheckpoint: map[dbKey]int{}}, nil
+	return &recorder{st: st, every: every, keep: keep, maxValue: maxValue, lastPos: last, sinceCheckpoint: map[dbKey]int{}}, nil
 }
 
 func (r *recorder) pos(off int64) int64 { return off + r.shift }
@@ -126,6 +129,32 @@ func (r *recorder) filter(changes []parse.Change) []parse.Change {
 	return out
 }
 
+// capArgs drops the arguments of commands larger than the size cap,
+// keeping the command name. Such a change can't be replayed, so the key
+// gets a checkpoint right after it (which the cap may also reduce to a
+// size and hash).
+func (r *recorder) capArgs(changes []parse.Change) []parse.Change {
+	var out []parse.Change
+	for i, c := range changes {
+		n := 0
+		for _, a := range c.Args {
+			n += len(a)
+		}
+		if n <= r.maxValue || len(c.Keys) == 0 {
+			continue
+		}
+		if out == nil {
+			out = append([]parse.Change(nil), changes...) // don't change the caller's
+		}
+		out[i].Args = c.Args[:1]
+		out[i].Replayable = false
+	}
+	if out == nil {
+		return changes
+	}
+	return out
+}
+
 // maxQueue bounds how many units are batched before they are processed.
 const maxQueue = 1000
 
@@ -134,6 +163,9 @@ const maxQueue = 1000
 func (r *recorder) add(changes []parse.Change, prevSafe, off int64, raw []byte) (full bool) {
 	if r.keep != nil {
 		changes = r.filter(changes)
+	}
+	if r.maxValue > 0 {
+		changes = r.capArgs(changes)
 	}
 	u := queuedUnit{changes: changes, prevSafe: prevSafe, off: off, rawStart: len(r.raw), rawN: len(raw)}
 	for _, c := range changes {
@@ -333,8 +365,14 @@ func (r *recorder) checkpoint(keys []dbKey, off int64, ctl *repl.Client) error {
 				cp.ExpireAt = exp.Int
 			}
 		}
-		r.batch.AddCheckpoint(cp)
 		r.sinceCheckpoint[k] = 0
+		if r.maxValue > 0 && len(cp.Dump) > r.maxValue {
+			h := sha256.Sum256(cp.Dump)
+			cp.Size, cp.Hash, cp.Dump = int64(len(cp.Dump)), h[:], nil
+			// Try again after the key's next change: it may be small by then.
+			r.sinceCheckpoint[k] = r.every - 1
+		}
+		r.batch.AddCheckpoint(cp)
 	}
 	return nil
 }

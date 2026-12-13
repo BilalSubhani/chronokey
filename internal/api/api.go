@@ -238,6 +238,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, reconstruct.ErrInterrupted):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, reconstruct.ErrTooLarge):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	default:
 		s.log.Error("request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error (see server log)")

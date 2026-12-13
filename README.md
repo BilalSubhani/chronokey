@@ -64,6 +64,10 @@ wins over `-track`. Both take Redis patterns and can repeat. The shadow
 still receives every write, so recorded keys stay exact even when a
 command also reads an unrecorded one.
 
+Values larger than `-max-value` (default `1MiB`, `0` for no cap) keep only
+their size and a hash: their changes still show up, but those moments
+can't be rebuilt or restored.
+
 ## Restore
 
 Restore puts keys on the primary back to their value at an earlier moment.

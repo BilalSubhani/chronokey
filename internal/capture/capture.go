@@ -36,6 +36,10 @@ type Config struct {
 	// Record, if set, decides which keys the store keeps history for (see
 	// KeyFilter). Other keys are still forwarded to the shadow.
 	Record func(key string) bool
+	// MaxValue caps the size of what is stored per change and checkpoint,
+	// in bytes (0: no cap). A command with larger arguments is stored
+	// without them, and a larger value keeps only its size and hash.
+	MaxValue int
 
 	// OnSync, if set, is called after every successful PSYNC: once at the
 	// start and again after each reconnect.
@@ -103,7 +107,7 @@ func Run(ctx context.Context, cfg Config) error {
 		if cfg.Shadow == nil {
 			return errors.New("recording to a store needs a shadow")
 		}
-		rec, err := newRecorder(cfg.Store, cfg.CheckpointEvery, cfg.Record)
+		rec, err := newRecorder(cfg.Store, cfg.CheckpointEvery, cfg.Record, cfg.MaxValue)
 		if err != nil {
 			return err
 		}
