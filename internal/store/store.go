@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/pebble/v2"
@@ -78,6 +79,9 @@ type IndexEntry struct {
 // Store is the history database. It is safe for concurrent use.
 type Store struct {
 	db *pebble.DB
+
+	mu      sync.Mutex
+	changed chan struct{} // closed and replaced after each commit
 }
 
 // Open opens or creates the store in dir.
@@ -95,7 +99,7 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening store: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, changed: make(chan struct{})}, nil
 }
 
 // Close flushes and closes the store.
@@ -103,12 +107,29 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Batch collects writes that are committed together.
 type Batch struct {
+	s   *Store
 	b   *pebble.Batch
 	err error
 }
 
 // NewBatch starts a batch.
-func (s *Store) NewBatch() *Batch { return &Batch{b: s.db.NewBatch()} }
+func (s *Store) NewBatch() *Batch { return &Batch{s: s, b: s.db.NewBatch()} }
+
+// Changed returns a channel that is closed after the next commit. Readers
+// that follow new data (the live tail) wait on it, then read and call
+// Changed again.
+func (s *Store) Changed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.changed
+}
+
+func (s *Store) notify() {
+	s.mu.Lock()
+	close(s.changed)
+	s.changed = make(chan struct{})
+	s.mu.Unlock()
+}
 
 // AddOp records a change in the op log, the per-key index of each key and
 // the time index.
@@ -182,7 +203,11 @@ func (b *Batch) Commit(sync bool) error {
 	if sync {
 		opt = pebble.Sync
 	}
-	return b.b.Commit(opt)
+	if err := b.b.Commit(opt); err != nil {
+		return err
+	}
+	b.s.notify()
+	return nil
 }
 
 // History lists the changes of a key with offsets in [from, to], oldest
@@ -233,6 +258,12 @@ func (s *Store) Op(offset int64) (Op, error) {
 		return Op{}, err
 	}
 	defer closer.Close()
+	return decodeOp(offset, v, true)
+}
+
+// decodeOp decodes an op log value. Without args, the command arguments
+// are skipped (they can be large and the change feed doesn't need them).
+func decodeOp(offset int64, v []byte, args bool) (Op, error) {
 	d := decoder{b: v}
 	op := Op{Offset: offset}
 	op.Time = time.Unix(0, d.varint())
@@ -244,6 +275,9 @@ func (s *Store) Op(offset int64) (Op, error) {
 	n := d.uvarint()
 	for i := uint64(0); i < n && d.err == nil; i++ {
 		op.Keys = append(op.Keys, d.str())
+	}
+	if !args {
+		return op, d.err
 	}
 	n = d.uvarint()
 	for i := uint64(0); i < n && d.err == nil; i++ {
