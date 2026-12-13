@@ -45,3 +45,18 @@ services:
       interval: 2s
       timeout: 2s
       retries: 10
+
+  # The scratch. Chronokey rebuilds past values here: RESTORE a checkpoint,
+  # replay later commands, read the result. import-mode stops it from
+  # expiring keys by itself, so replaying a past expiry time doesn't delete
+  # a key that was still alive at that moment.
+  scratch:
+    image: valkey/valkey:8.1
+    command: ["valkey-server", "--import-mode", "yes", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6381:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10

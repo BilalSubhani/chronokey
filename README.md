@@ -51,13 +51,15 @@ cp dev/.env.example dev/.env   # then set a password
 docker compose -f dev/compose.yaml up -d --wait
 ```
 
-The primary listens on 127.0.0.1:6379, the shadow on 127.0.0.1:6380.
+The primary listens on 127.0.0.1:6379, the shadow on 127.0.0.1:6380 and the
+scratch (used to rebuild past values) on 127.0.0.1:6381.
 
 Integration tests run against them when these are set:
 
 ```sh
 set -a; . dev/.env; set +a
-CHRONOKEY_TEST_PRIMARY=127.0.0.1:6379 CHRONOKEY_TEST_SHADOW=127.0.0.1:6380 go test -p 1 ./...
+CHRONOKEY_TEST_PRIMARY=127.0.0.1:6379 CHRONOKEY_TEST_SHADOW=127.0.0.1:6380 \
+  CHRONOKEY_TEST_SCRATCH=127.0.0.1:6381 go test -p 1 ./...
 ```
 
 `-p 1` runs the packages one at a time: they share the same servers, and

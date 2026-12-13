@@ -20,6 +20,7 @@ Copy [template.md](template.md) and use the next number.
 | [0010](0010-reconnect-with-partial-resync.md) | Reconnect with partial resync, retry only network errors | Accepted |
 | [0011](0011-history-store-layout.md) | History store layout in Pebble | Accepted |
 | [0012](0012-exact-checkpoints-by-pausing-the-shadow.md) | Exact checkpoints by pausing the shadow | Accepted |
+| [0013](0013-scratch-valkey-in-import-mode.md) | Rebuild values in a scratch Valkey running in import mode | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, security
