@@ -4,11 +4,13 @@ import { href, useRoute } from "./router";
 import { Login } from "./Login";
 import { KeysView } from "./KeysView";
 import { ChangesView, LiveView } from "./Feed";
+import { HeatmapView } from "./Heatmap";
 
 const views = [
   { id: "keys", label: "Keys" },
   { id: "changes", label: "Changes" },
   { id: "live", label: "Live" },
+  { id: "heatmap", label: "Hot keys" },
 ];
 
 export function App() {
@@ -44,7 +46,7 @@ export function App() {
           <button className="button" onClick={logout}>Log out</button>
         </div>
       </header>
-      {route.view === "changes" ? <ChangesView /> : route.view === "live" ? <LiveView /> : <KeysView />}
+      {route.view === "changes" ? <ChangesView /> : route.view === "live" ? <LiveView /> : route.view === "heatmap" ? <HeatmapView /> : <KeysView />}
     </div>
   );
 }

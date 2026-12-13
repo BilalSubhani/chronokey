@@ -6,7 +6,7 @@ const shots = process.env.CHRONOKEY_E2E_OUT ?? "test-results";
 test("the change feed links to a key at that moment", async ({ page }) => {
   await login(page);
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Changes" }).click();
-  await page.getByLabel("Keys").fill("user:42:*");
+  await page.getByRole("searchbox", { name: "Key pattern" }).fill("user:42:*");
   const rows = page.locator(".feed li");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("SET");
@@ -21,7 +21,7 @@ test("the change feed links to a key at that moment", async ({ page }) => {
 test("live shows changes as they happen", async ({ page }) => {
   await login(page);
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Live" }).click();
-  await page.getByLabel("Keys").fill("live:*");
+  await page.getByRole("searchbox", { name: "Key pattern" }).fill("live:*");
   await expect(page.getByRole("status")).toContainText("Following new changes");
   // e2e/run.sh writes live:tick every 300 ms.
   const rows = page.locator(".feed li");
@@ -36,4 +36,20 @@ test("live shows changes as they happen", async ({ page }) => {
   expect(await rows.count()).toBe(paused);
   await expect(page.getByRole("button", { name: /Resume/ })).toBeVisible();
   await page.screenshot({ path: `${shots}/live.png`, fullPage: true });
+});
+
+test("hot keys ranks keys by changes", async ({ page }) => {
+  await login(page);
+  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Hot keys" }).click();
+  await page.getByRole("radio", { name: "Last 15 minutes" }).click();
+  // live:tick changes every 300 ms during the run, more than anything else.
+  const first = page.locator(".heat-row:not(.heat-all):not(.heat-axis)").first();
+  await expect(first.locator(".heat-key")).toHaveText("live:tick");
+  await page.getByRole("searchbox", { name: "Key pattern" }).fill("session:*");
+  await expect(first.locator(".heat-key")).toHaveText("session:8812");
+  await expect(first.locator(".heat-total")).toHaveText("5");
+  await page.getByRole("searchbox", { name: "Key pattern" }).fill("");
+  await page.screenshot({ path: `${shots}/heatmap.png`, fullPage: true });
+  await first.locator(".heat-key").click();
+  await expect(page.getByRole("slider", { name: "Change" })).toBeVisible();
 });
