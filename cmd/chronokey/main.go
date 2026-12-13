@@ -137,6 +137,8 @@ func runServe(args []string) error {
 	srv := &http.Server{
 		Handler:           api.New(st, rb, token, log).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Ends live streams when serve stops.
+		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	go srv.Serve(ln)
 	log.Info("API listening", "addr", ln.Addr().String())
@@ -256,7 +258,7 @@ func runHistory(args []string) error {
 		q.Set("values", "1")
 	}
 	var resp struct{ Changes []api.Entry }
-	if err := c.get("/keys/"+url.PathEscape(key)+"/history", q, &resp); err != nil {
+	if err := c.get("/api/keys/"+url.PathEscape(key)+"/history", q, &resp); err != nil {
 		return err
 	}
 	if len(resp.Changes) == 0 {
@@ -307,7 +309,7 @@ func runGet(args []string) error {
 		return err
 	}
 	var resp struct{ Value api.ValueJSON }
-	if err := c.get("/keys/"+url.PathEscape(key)+"/at", q, &resp); err != nil {
+	if err := c.get("/api/keys/"+url.PathEscape(key)+"/at", q, &resp); err != nil {
 		return err
 	}
 	v := resp.Value

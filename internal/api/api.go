@@ -1,10 +1,19 @@
 // Package api serves Chronokey's history over HTTP.
 //
-//	GET /keys/{key}/history?db=&from=&to=&limit=&values=
-//	GET /keys/{key}/at?db=&t=      (t: RFC 3339 time)
-//	GET /keys/{key}/at?db=&pos=    (pos: store position)
+//	GET    /api/keys?db=&match=&after=&limit=
+//	GET    /api/keys/{key}/history?db=&from=&to=&limit=&values=
+//	GET    /api/keys/{key}/at?db=&t=      (t: RFC 3339 time)
+//	GET    /api/keys/{key}/at?db=&pos=    (pos: store position)
+//	GET    /api/changes?db=&match=&before=&since=&limit=
+//	GET    /api/heatmap?db=&match=&from=&to=&buckets=&top=
+//	GET    /api/stream?db=&match=&after=  (server-sent events)
+//	POST   /api/session                   (log in: {"token": "..."})
+//	GET    /api/session
+//	DELETE /api/session
 //
-// Every request needs "Authorization: Bearer <token>".
+// Requests need "Authorization: Bearer <token>" or the session cookie that
+// POST /api/session sets (browsers can't add headers to an EventSource).
+// Times are RFC 3339; positions are store positions.
 package api
 
 import (
@@ -13,6 +22,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -22,30 +32,61 @@ import (
 
 // Server answers history queries.
 type Server struct {
-	st    *store.Store
-	rb    *reconstruct.Rebuilder
-	token string
-	log   *slog.Logger
+	st       *store.Store
+	rb       *reconstruct.Rebuilder
+	token    string
+	log      *slog.Logger
+	sessions *sessions
 }
 
 // New returns a Server. token must not be empty.
 func New(st *store.Store, rb *reconstruct.Rebuilder, token string, log *slog.Logger) *Server {
-	return &Server{st: st, rb: rb, token: token, log: log}
+	return &Server{st: st, rb: rb, token: token, log: log, sessions: newSessions()}
 }
 
-// Handler returns the HTTP handler.
+// Handler returns the HTTP handler for /api/.
 func (s *Server) Handler() http.Handler {
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/keys", s.keys)
+	api.HandleFunc("GET /api/keys/{key}/history", s.history)
+	api.HandleFunc("GET /api/keys/{key}/at", s.at)
+	api.HandleFunc("GET /api/changes", s.changes)
+	api.HandleFunc("GET /api/heatmap", s.heatmap)
+	api.HandleFunc("GET /api/stream", s.stream)
+	api.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+	})
+	api.HandleFunc("DELETE /api/session", s.logout)
+	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "no such endpoint")
+	})
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /keys/{key}/history", s.history)
-	mux.HandleFunc("GET /keys/{key}/at", s.at)
-	return s.auth(mux)
+	mux.HandleFunc("POST /api/session", s.login) // the only call without auth
+	mux.Handle("/api/", s.auth(api))
+	return mux
 }
 
+// auth accepts the bearer token or a session cookie. Cookie requests that
+// change state must come from our own origin (defence against cross-site
+// requests in addition to SameSite=Strict).
 func (s *Server) auth(next http.Handler) http.Handler {
 	want := []byte("Bearer " + s.token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
-			writeError(w, http.StatusUnauthorized, "missing or wrong API token")
+		if h := r.Header.Get("Authorization"); h != "" {
+			if subtle.ConstantTimeCompare([]byte(h), want) != 1 {
+				writeError(w, http.StatusUnauthorized, "wrong API token")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if !s.sessions.valid(r) {
+			writeError(w, http.StatusUnauthorized, "log in or send an API token")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+			writeError(w, http.StatusForbidden, "cross-origin request refused")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -173,6 +214,24 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		s.log.Error("request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error (see server log)")
 	}
+}
+
+// dbParam reads db; ok is false (and a 400 sent) if it's malformed.
+func dbParam(w http.ResponseWriter, q url.Values) (int, bool) {
+	db, err := intParam(q.Get("db"), 0)
+	if err != nil || db < 0 {
+		writeError(w, http.StatusBadRequest, "bad db")
+		return 0, false
+	}
+	return db, true
+}
+
+// timeParam reads an RFC 3339 time; empty gives the zero time.
+func timeParam(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	return time.Parse(time.RFC3339Nano, s)
 }
 
 func intParam(s string, def int) (int, error) {
