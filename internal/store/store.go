@@ -6,6 +6,8 @@ package store
 import (
 	"errors"
 	"fmt"
+	"log"
+	"os"
 	"time"
 
 	"github.com/cockroachdb/pebble/v2"
@@ -80,7 +82,7 @@ type Store struct {
 
 // Open opens or creates the store in dir.
 func Open(dir string) (*Store, error) {
-	opts := &pebble.Options{}
+	opts := &pebble.Options{Logger: quietLogger{}}
 	// Fast compression where data is fresh and rewritten often, zstd on the
 	// bottom levels where most history ends up.
 	opts.ApplyCompressionSettings(func() pebble.DBCompressionSettings { return pebble.DBCompressionGood })
@@ -324,3 +326,34 @@ func boolU(b bool) uint64 {
 	}
 	return 0
 }
+
+// LastPosition returns the highest op or barrier position stored, or -1
+// for an empty store. New positions must be greater.
+func (s *Store) LastPosition() (int64, error) {
+	last := int64(-1)
+	for _, p := range []byte{prefixOp, prefixBarrier} {
+		it, err := s.db.NewIter(&pebble.IterOptions{LowerBound: []byte{p}, UpperBound: []byte{p + 1}})
+		if err != nil {
+			return 0, err
+		}
+		if it.Last() {
+			last = max(last, trailingOffset(it.Key()))
+		}
+		err = it.Error()
+		it.Close()
+		if err != nil {
+			return 0, err
+		}
+	}
+	return last, nil
+}
+
+// quietLogger drops Pebble's informational messages, which would otherwise
+// go to stdout and mix with command output, and keeps errors on stderr.
+type quietLogger struct{}
+
+var stderr = log.New(os.Stderr, "pebble: ", log.LstdFlags)
+
+func (quietLogger) Infof(string, ...any)              {}
+func (quietLogger) Errorf(format string, args ...any) { stderr.Printf(format, args...) }
+func (quietLogger) Fatalf(format string, args ...any) { stderr.Fatalf(format, args...) }

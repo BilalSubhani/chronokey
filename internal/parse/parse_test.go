@@ -107,7 +107,8 @@ func TestParser(t *testing.T) {
 	}
 	feed("SELECT 3", 120)
 	got := feed("SET k v", 130)
-	want := []Change{{Offset: 130, Time: now, DB: 3, Cmd: "SET", Keys: []string{"k"}}}
+	want := []Change{{Offset: 130, Time: now, DB: 3, Cmd: "SET", Keys: []string{"k"},
+		UnitEnd: 130, Replayable: true, Args: args("SET k v")}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("SET: got %+v, want %+v", got, want)
 	}
@@ -125,8 +126,10 @@ func TestParser(t *testing.T) {
 	}
 	got = feed("EXEC", 180)
 	want = []Change{
-		{Offset: 150, Time: now, DB: 3, Cmd: "INCR", Keys: []string{"a"}, TxnID: 140},
-		{Offset: 170, Time: now, DB: 0, Cmd: "DEL", Keys: []string{"b"}, TxnID: 140},
+		{Offset: 150, Time: now, DB: 3, Cmd: "INCR", Keys: []string{"a"}, TxnID: 140,
+			UnitEnd: 180, Replayable: true, Args: args("INCR a")},
+		{Offset: 170, Time: now, DB: 0, Cmd: "DEL", Keys: []string{"b"}, TxnID: 140,
+			UnitEnd: 180, Replayable: true, Args: args("DEL b")},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("EXEC: got %+v, want %+v", got, want)
@@ -205,5 +208,33 @@ func TestParserResume(t *testing.T) {
 	got, _ = p.Feed(args("SET d 4"), 90, now)
 	if got[0].DB != 4 {
 		t.Errorf("db after resume = %d, want 4", got[0].DB)
+	}
+}
+
+func TestSelfContained(t *testing.T) {
+	tbl := loadTable(t)
+	for _, tt := range []struct {
+		cmd  string
+		want bool
+	}{
+		{"SET k v", true},
+		{"HSET h f v", true},
+		{"INCR c", true},
+		{"PEXPIREAT k 1700000000000", true},
+		{"DEL k", true},
+		{"DEL a b", false},             // two keys
+		{"SINTERSTORE dst a b", false}, // reads other keys
+		{"SINTERSTORE dst dst", true},  // only one distinct key
+		{"RENAME a b", false},
+		{"COPY a b", false},
+		{"LMOVE src dst LEFT RIGHT", false},
+		{"LMOVE l l LEFT RIGHT", true},
+		{"EVAL s 1 k", true},
+		{"PUBLISH ch msg", false}, // no key at all
+	} {
+		ki, ok := tbl.Keys(args(tt.cmd))
+		if !ok || ki.SelfContained != tt.want {
+			t.Errorf("%s: self-contained = %v (ok %v), want %v", tt.cmd, ki.SelfContained, ok, tt.want)
+		}
 	}
 }

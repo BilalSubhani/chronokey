@@ -188,3 +188,18 @@ func TestReopen(t *testing.T) {
 		t.Errorf("after reopen: %v", err)
 	}
 }
+
+func TestLastPosition(t *testing.T) {
+	s := openTest(t)
+	if p, err := s.LastPosition(); err != nil || p != -1 {
+		t.Fatalf("empty store: %d, %v", p, err)
+	}
+	b := s.NewBatch()
+	b.AddOp(Op{Offset: 50, Time: t0, Cmd: "SET", Keys: []string{"k"}, UnitEnd: 50})
+	b.AddBarrier(Barrier{Offset: 70, Time: t0, Kind: Unknown})
+	b.AddOp(Op{Offset: 60, Time: t0, Cmd: "SET", Keys: []string{"k"}, UnitEnd: 60})
+	commit(t, b)
+	if p, _ := s.LastPosition(); p != 70 {
+		t.Errorf("LastPosition = %d, want 70", p)
+	}
+}

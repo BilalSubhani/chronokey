@@ -78,7 +78,9 @@ synced:
 	var txn int64
 	for i, w := range want {
 		var ch parse.Change
-		for ch.Cmd == "" || (len(ch.Keys) == 1 && ch.Keys[0] == prefix+"marker") {
+		// Skip markers and writes from other tests sharing the primary.
+		for ch.Cmd == "" || len(ch.Keys) != 1 || ch.Keys[0] == prefix+"marker" ||
+			!strings.HasPrefix(ch.Keys[0], prefix) {
 			select {
 			case ch = <-changes:
 			case err := <-done:

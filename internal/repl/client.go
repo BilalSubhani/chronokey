@@ -58,3 +58,25 @@ func (c *Client) Do(args ...string) (Value, error) {
 
 // Close closes the connection.
 func (c *Client) Close() error { return c.conn.Close() }
+
+// Pipeline sends several commands at once and returns their replies in
+// order. Error replies are returned as values of Kind Error, not as errors.
+func (c *Client) Pipeline(cmds [][]string) ([]Value, error) {
+	for _, args := range cmds {
+		if _, err := c.w.Write(AppendCommand(nil, args...)); err != nil {
+			return nil, err
+		}
+	}
+	if err := c.w.Flush(); err != nil {
+		return nil, err
+	}
+	out := make([]Value, len(cmds))
+	for i := range cmds {
+		v, err := c.r.ReadValue()
+		if err != nil {
+			return nil, err
+		}
+		out[i] = v
+	}
+	return out, nil
+}
