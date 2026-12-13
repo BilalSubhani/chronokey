@@ -51,6 +51,37 @@ value after each change and what that change did.
 
 `chronokey tail` prints every change as one JSON line without storing it.
 
+## Restore
+
+Restore puts keys on the primary back to their value at an earlier moment.
+It is **off by default**. To turn it on, create a second ACL user that can
+only read and replace values (narrow `~*` to the keys it may touch):
+
+```
+ACL SETUSER chronokey-restore on >PASSWORD ~* +select +dump +pexpiretime +watch +unwatch +multi +exec +restore +del
+```
+
+```sh
+export CHRONOKEY_RESTORE_PASSWORD=...
+chronokey serve -restore ...
+```
+
+`serve -restore` creates a **restore token** in `chronokey-data/restore-token`
+(or uses `CHRONOKEY_RESTORE_TOKEN`). The API token can read history but
+can't restore; applying a restore needs the restore token too.
+
+```sh
+chronokey restore -at 10m cart:8812           # one key
+chronokey restore -at 10m -match 'cart:*'     # every recorded key matching
+```
+
+It first shows what would change (restore, delete, already the same, or
+unknown), then asks before writing. Everything is written in one
+transaction, and only if none of the keys changed since the preview. Run
+the shadow and scratch on the same version as the primary: values are
+copied with `DUMP`/`RESTORE`. Details in
+[decision 0018](docs/decisions/0018-restore.md).
+
 ## Build
 
 ```sh

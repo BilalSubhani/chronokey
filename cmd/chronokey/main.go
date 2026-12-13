@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -30,6 +32,7 @@ import (
 	"github.com/BilalSubhani/chronokey/internal/parse"
 	"github.com/BilalSubhani/chronokey/internal/reconstruct"
 	"github.com/BilalSubhani/chronokey/internal/repl"
+	"github.com/BilalSubhani/chronokey/internal/restore"
 	"github.com/BilalSubhani/chronokey/internal/store"
 	"github.com/BilalSubhani/chronokey/web"
 )
@@ -42,6 +45,7 @@ const usage = `Usage:
   chronokey history [flags] <key>   list a key's changes (asks a running serve)
   chronokey get [flags] <key>       a key's value at a moment (asks a running serve)
   chronokey tail [flags]            follow a primary and print changes as JSON
+  chronokey restore [flags] <key>   put a key (or -match pattern) back to a moment
   chronokey version                 print the version
 
 Run "chronokey <command> -h" for the flags of a command.
@@ -53,6 +57,9 @@ show up in the process list or shell history:
   CHRONOKEY_SCRATCH_PASSWORD  the scratch's default user, if it has one
   CHRONOKEY_API_TOKEN         API token; if unset, serve creates one in
                               <data>/api-token and the CLI reads it there
+  CHRONOKEY_RESTORE_PASSWORD  the primary's restore user (serve -restore)
+  CHRONOKEY_RESTORE_TOKEN     restore token; if unset, serve -restore creates
+                              one in <data>/restore-token
 `
 
 func main() {
@@ -70,6 +77,8 @@ func main() {
 		err = runGet(os.Args[2:])
 	case "tail":
 		err = runTail(os.Args[2:])
+	case "restore":
+		err = runRestore(os.Args[2:])
 	case "version", "-version", "--version":
 		fmt.Println("chronokey", version)
 	default:
@@ -98,6 +107,8 @@ func runServe(args []string) error {
 	listen := fs.String("listen", "127.0.0.1:7379", "API address; keep it on localhost unless it is behind a proxy with TLS")
 	every := fs.Int("checkpoint-every", capture.DefaultCheckpointEvery, "checkpoint a key after this many changes")
 	cpuProfile := fs.String("cpuprofile", "", "write a CPU profile to this file (for performance work)")
+	restoreOn := fs.Bool("restore", false, "allow restoring keys on the primary (needs CHRONOKEY_RESTORE_PASSWORD; see docs/decisions/0018-restore.md)")
+	restoreUser := fs.String("restore-user", "chronokey-restore", "ACL user for restore writes")
 	fs.Parse(args)
 
 	if *cpuProfile != "" {
@@ -119,9 +130,18 @@ func runServe(args []string) error {
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		return err
 	}
-	token, err := serverToken(*data)
+	token, err := secretToken(*data, "CHRONOKEY_API_TOKEN", "api-token")
 	if err != nil {
 		return err
+	}
+	var restorePassword, restoreToken string
+	if *restoreOn {
+		if restorePassword = os.Getenv("CHRONOKEY_RESTORE_PASSWORD"); restorePassword == "" {
+			return errors.New("-restore needs CHRONOKEY_RESTORE_PASSWORD (the restore user's password on the primary)")
+		}
+		if restoreToken, err = secretToken(*data, "CHRONOKEY_RESTORE_TOKEN", "restore-token"); err != nil {
+			return err
+		}
 	}
 	st, err := store.Open(filepath.Join(*data, "history"))
 	if err != nil {
@@ -135,8 +155,14 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	apiServer := api.New(st, rb, token, log)
+	if *restoreOn {
+		r := restore.New(restore.Config{Addr: *primary, User: *restoreUser, Password: restorePassword}, st, rb, log)
+		apiServer.EnableRestore(r, restoreToken)
+		log.Warn("restore is on: keys on the primary can be overwritten with the restore token")
+	}
 	srv := &http.Server{
-		Handler:           routes(api.New(st, rb, token, log).Handler()),
+		Handler:           routes(apiServer.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Ends live streams when serve stops.
 		BaseContext: func(net.Listener) context.Context { return ctx },
@@ -167,13 +193,13 @@ func routes(apiHandler http.Handler) http.Handler {
 	return mux
 }
 
-// serverToken returns the API token: CHRONOKEY_API_TOKEN, or the one in
-// <data>/api-token, created (readable by the owner only) on first start.
-func serverToken(data string) (string, error) {
-	if t := os.Getenv("CHRONOKEY_API_TOKEN"); t != "" {
+// secretToken returns a token from the environment variable env, or the
+// one in <data>/<file>, created (readable by the owner only) on first use.
+func secretToken(data, env, file string) (string, error) {
+	if t := os.Getenv(env); t != "" {
 		return t, nil
 	}
-	path := filepath.Join(data, "api-token")
+	path := filepath.Join(data, file)
 	if b, err := os.ReadFile(path); err == nil {
 		return strings.TrimSpace(string(b)), nil
 	}
@@ -221,6 +247,23 @@ func (c *apiClient) get(path string, q url.Values, out any) error {
 	if err != nil {
 		return err
 	}
+	return c.do(req, out)
+}
+
+func (c *apiClient) post(path string, in, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest("POST", c.base+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return c.do(req, out)
+}
+
+func (c *apiClient) do(req *http.Request, out any) error {
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
@@ -396,4 +439,94 @@ func shadowConfig(addr, listen string) *capture.ShadowConfig {
 		Password: os.Getenv("CHRONOKEY_SHADOW_PASSWORD"),
 		Listen:   listen,
 	}
+}
+
+func runRestore(args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ExitOnError)
+	apiAddr, data, db := clientFlags(fs)
+	match := fs.String("match", "", "restore every recorded key matching this pattern instead of one key")
+	at := fs.String("at", "", `moment: RFC 3339 time or how long ago ("5m")`)
+	pos := fs.Int64("pos", -1, "store position (from history) instead of a time")
+	yes := fs.Bool("yes", false, "apply without asking (for scripts)")
+	fs.Parse(args)
+	req := map[string]any{"db": *db}
+	switch {
+	case *match != "" && fs.NArg() == 0:
+		req["match"] = *match
+	case *match == "" && fs.NArg() == 1:
+		req["key"] = fs.Arg(0)
+	default:
+		return errors.New("give one key or -match pattern (flags go before the key)")
+	}
+	switch {
+	case *pos >= 0:
+		req["pos"] = *pos
+	case *at != "":
+		t, err := parseMoment(*at)
+		if err != nil {
+			return err
+		}
+		req["t"] = t.UTC().Format(time.RFC3339Nano)
+	default:
+		return errors.New("give -at or -pos: the moment to go back to")
+	}
+	c, err := newAPIClient(*apiAddr, *data)
+	if err != nil {
+		return err
+	}
+	var plan api.PlanJSON
+	if err := c.post("/api/restore/preview", req, &plan); err != nil {
+		return err
+	}
+
+	fmt.Printf("Back to %s (position %d), db %d:\n\n", plan.Time.Local().Format("2006-01-02 15:04:05.000"), plan.Position, plan.DB)
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "ACTION\tKEY\tNOW\tTHEN")
+	for _, it := range plan.Items {
+		then := describe(it.Target, "")
+		if it.Action == restore.Skip {
+			then = "(" + it.Reason + ")"
+		} else if it.Reason != "" {
+			then += " (" + it.Reason + ")"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", it.Action, it.Key, describe(it.Current, ""), then)
+	}
+	w.Flush()
+	n := plan.Counts[restore.Restore] + plan.Counts[restore.Delete]
+	fmt.Printf("\n%d to restore, %d to delete, %d unchanged, %d can't be restored.\n",
+		plan.Counts[restore.Restore], plan.Counts[restore.Delete], plan.Counts[restore.None], plan.Counts[restore.Skip])
+	if n == 0 {
+		return nil
+	}
+
+	token := os.Getenv("CHRONOKEY_RESTORE_TOKEN")
+	if token == "" {
+		b, err := os.ReadFile(filepath.Join(*data, "restore-token"))
+		if err != nil {
+			return fmt.Errorf("no restore token: set CHRONOKEY_RESTORE_TOKEN or point -data at the serve's data directory (%w)", err)
+		}
+		token = strings.TrimSpace(string(b))
+	}
+	if !*yes {
+		fmt.Printf("Write %d keys on the primary? Type yes: ", n)
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if strings.TrimSpace(line) != "yes" {
+			return errors.New("not restored")
+		}
+	}
+	var res struct {
+		Restored, Deleted []string
+		Failed            map[string]string
+	}
+	if err := c.post("/api/restore", map[string]string{"plan": plan.ID, "restore_token": token}, &res); err != nil {
+		return err
+	}
+	fmt.Printf("Restored %d, deleted %d.\n", len(res.Restored), len(res.Deleted))
+	if len(res.Failed) > 0 {
+		for k, e := range res.Failed {
+			fmt.Fprintf(os.Stderr, "failed: %s: %s\n", k, e)
+		}
+		return fmt.Errorf("%d keys failed", len(res.Failed))
+	}
+	return nil
 }
