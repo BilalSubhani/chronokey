@@ -100,7 +100,7 @@ func (r *Rebuilder) At(ctx context.Context, db int, key string, pos int64) (Valu
 	}
 	cp, err := r.st.CheckpointAtOrBefore(db, key, pos)
 	if errors.Is(err, store.ErrNotFound) {
-		return Value{}, ErrNoHistory
+		cp, err = r.unchangedUntil(db, key, pos)
 	}
 	if err != nil {
 		return Value{}, err
@@ -208,6 +208,41 @@ func (r *Rebuilder) At(ctx context.Context, db int, key string, pos int64) (Valu
 		return Value{}, err
 	}
 	return v, nil
+}
+
+// unchangedUntil handles a position before the key's first checkpoint. The
+// recorder checkpoints every key just before its first change, so if
+// nothing touched the key between pos and that checkpoint (no change of
+// its own, no flush, no gap in recording), the key already had the
+// checkpoint's value at pos. A key first created after pos rebuilds as
+// absent this way.
+func (r *Rebuilder) unchangedUntil(db int, key string, pos int64) (store.Checkpoint, error) {
+	cp, err := r.st.CheckpointAfter(db, key, pos)
+	if errors.Is(err, store.ErrNotFound) {
+		return cp, ErrNoHistory
+	}
+	if err != nil {
+		return cp, err
+	}
+	// A barrier in between ends it: a flush of the key's database changed
+	// it, and an unknown one (such as "recording started") may have.
+	brs, err := r.st.Barriers(pos, cp.Offset)
+	if err != nil {
+		return cp, err
+	}
+	for _, b := range brs {
+		if b.Kind == store.Unknown || b.Kind == store.FlushAll || b.Kind == store.FlushDB && b.DB == db {
+			return cp, ErrNoHistory
+		}
+	}
+	ops, err := r.st.History(db, key, pos+1, cp.Offset, 1)
+	if err != nil {
+		return cp, err
+	}
+	if len(ops) > 0 {
+		return cp, ErrNoHistory
+	}
+	return cp, nil
 }
 
 // timeOf returns the receive time of position pos.

@@ -242,6 +242,8 @@ func TestRebuildEveryChange(t *testing.T) {
 	do("FLUSHDB")
 	do("SET", p+"flushed", "c")
 	do("SELECT", "0")
+	// A key created after recording started: before it, it didn't exist.
+	do("SET", p+"late", "x")
 	do("SET", p+"done", "1")
 
 	// Wait until everything is recorded.
@@ -315,12 +317,26 @@ func TestRebuildEveryChange(t *testing.T) {
 	if pos, err := rb.PositionAt(hs[3].Time); err != nil || pos < hs[3].UnitEnd {
 		t.Errorf("PositionAt(time of change 4) = %d, %v; want >= %d", pos, err, hs[3].UnitEnd)
 	}
+	// Before a key's first change: the list existed before recording
+	// started, the late key didn't exist yet.
+	hl, _ := st.History(0, p+"list", 0, 1<<62, 1)
+	if v, err := rb.At(ctx, 0, p+"list", hl[0].Offset-1); err != nil || !v.Exists ||
+		!reflect.DeepEqual(v.Data, []string{"before-1", "before-2"}) {
+		t.Errorf("list before its first change: %+v, %v", v, err)
+	}
+	hlate, _ := st.History(0, p+"late", 0, 1<<62, 1)
+	if v, err := rb.At(ctx, 0, p+"late", hlate[0].Offset-1); err != nil || v.Exists {
+		t.Errorf("late key before it was created: %+v, %v", v, err)
+	}
+	if v, err := rb.At(ctx, 0, p+"late", hl[0].Offset); err != nil || v.Exists {
+		t.Errorf("late key long before it was created: %+v, %v", v, err)
+	}
 	// Before recording started there is no history.
 	if _, err := rb.At(ctx, 0, p+"str", 1); !errors.Is(err, ErrNoHistory) {
 		t.Errorf("before recording: err = %v, want ErrNoHistory", err)
 	}
 
-	cleanup := []string{"DEL", p + "ready", p + "other", p + "done"}
+	cleanup := []string{"DEL", p + "ready", p + "other", p + "done", p + "late"}
 	for _, k := range keys {
 		cleanup = append(cleanup, p+k)
 	}
