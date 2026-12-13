@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cockroachdb/pebble/v2"
@@ -90,6 +91,8 @@ type Store struct {
 
 	mu      sync.Mutex
 	changed chan struct{} // closed and replaced after each commit
+
+	trimmed atomic.Int64 // see SetTrimmed
 }
 
 // Open opens or creates the store in dir.
@@ -107,7 +110,12 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening store: %w", err)
 	}
-	return &Store{db: db, changed: make(chan struct{})}, nil
+	s := &Store{db: db, changed: make(chan struct{})}
+	if err := s.loadTrimmed(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 // Close flushes and closes the store.
@@ -460,7 +468,9 @@ func (s *Store) LastPosition() (int64, error) {
 			return 0, err
 		}
 	}
-	return last, nil
+	// Retention may have removed everything; positions must still never
+	// go back below what was trimmed.
+	return max(last, s.trimmed.Load()-1), nil
 }
 
 // quietLogger drops Pebble's informational messages, which would otherwise

@@ -68,6 +68,18 @@ Values larger than `-max-value` (default `1MiB`, `0` for no cap) keep only
 their size and a hash: their changes still show up, but those moments
 can't be rebuilt or restored.
 
+History is kept for 7 days by default. Change it overall or per pattern
+(the first matching pattern wins):
+
+```sh
+chronokey serve -retain 30d ...                                # every key
+chronokey serve -retain 'session:*=90d' -retain 'cache:*=1d' ...  # per pattern, 7d for the rest
+chronokey serve -retain forever ...
+```
+
+An hourly sweep removes older history. Every moment inside the period
+still rebuilds exactly; a key with no change inside it disappears.
+
 ## Restore
 
 Restore puts keys on the primary back to their value at an earlier moment.

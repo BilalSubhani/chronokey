@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -483,4 +484,142 @@ func TestTooLarge(t *testing.T) {
 	if !errors.Is(err, ErrTooLarge) || !strings.Contains(err.Error(), "3145728 bytes") {
 		t.Errorf("err = %v, want ErrTooLarge with the size", err)
 	}
+}
+
+// TestRetention records history, then moves the sweeper's clock so the
+// retention cutoff falls in the middle of it. Every kept moment must still
+// rebuild exactly; a key with no change since the cutoff disappears, and
+// when it changes again it is recorded from a fresh checkpoint.
+func TestRetention(t *testing.T) {
+	addr := os.Getenv("CHRONOKEY_TEST_PRIMARY")
+	shadowAddr := os.Getenv("CHRONOKEY_TEST_SHADOW")
+	scratchAddr := os.Getenv("CHRONOKEY_TEST_SCRATCH")
+	if addr == "" || shadowAddr == "" || scratchAddr == "" {
+		t.Skip("CHRONOKEY_TEST_PRIMARY, CHRONOKEY_TEST_SHADOW or CHRONOKEY_TEST_SCRATCH not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	primary, err := repl.DialClient(ctx, addr, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer primary.Close()
+	do := func(args ...string) repl.Value {
+		t.Helper()
+		v, err := primary.Do(args...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return v
+	}
+
+	var fakeNow atomic.Int64
+	fakeNow.Store(time.Now().UnixNano())
+	p := "chronokey-retention-test:" + strconv.FormatInt(time.Now().UnixNano(), 10) + ":"
+	runErr := make(chan error, 1)
+	go func() {
+		runErr <- capture.Run(ctx, capture.Config{
+			Replica: repl.ReplicaConfig{
+				Addr: addr, User: "chronokey", Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
+			},
+			Shadow:          &capture.ShadowConfig{Addr: shadowAddr},
+			Store:           st,
+			CheckpointEvery: 3,
+			Retention: &capture.Retention{
+				Keep: time.Hour, Every: 50 * time.Millisecond,
+				Now: func() time.Time { return time.Unix(0, fakeNow.Load()) },
+			},
+		})
+	}()
+	history := func(key string) []store.IndexEntry {
+		h, err := st.History(0, key, 0, 1<<62, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	waitFor := func(cond func() bool) {
+		t.Helper()
+		for !cond() {
+			select {
+			case err := <-runErr:
+				t.Fatalf("Run stopped: %v", err)
+			case <-ctx.Done():
+				t.Fatal("timed out")
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+	}
+	for i := 0; len(history(p+"ready")) == 0; i++ {
+		do("SET", p+"ready", strconv.Itoa(i))
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	var hot []string // the value of "hot" after each change
+	change := func(n int) {
+		for range n {
+			v := strconv.Itoa(len(hot))
+			if len(hot)%4 == 3 {
+				// Two keys at once: the op is shared with "multi".
+				do("MSET", p+"hot", v, p+"multi", v)
+			} else {
+				do("SET", p+"hot", v)
+			}
+			hot = append(hot, v)
+		}
+	}
+	change(10)
+	do("SET", p+"old", "a")
+	do("APPEND", p+"old", "b")
+	waitFor(func() bool { return len(history(p+"old")) == 2 })
+	time.Sleep(300 * time.Millisecond)
+	cut := time.Now()
+	time.Sleep(300 * time.Millisecond)
+	change(10)
+	do("SET", p+"done", "1")
+	waitFor(func() bool { return len(history(p+"done")) == 1 })
+
+	// An hour after the cut: everything before it is past retention.
+	fakeNow.Store(cut.Add(time.Hour).UnixNano())
+	waitFor(func() bool { return len(history(p+"old")) == 0 })
+	time.Sleep(200 * time.Millisecond) // let that sweep finish
+
+	rb := New(st, scratchAddr, "", "")
+	defer rb.Close()
+	h := history(p + "hot")
+	if len(h) < 10 || len(h) > 10+3 {
+		t.Fatalf("hot kept %d changes, want the 10 after the cut plus at most a checkpoint's worth", len(h))
+	}
+	for i, e := range h {
+		want := hot[len(hot)-len(h)+i]
+		v, err := rb.At(ctx, 0, p+"hot", e.UnitEnd)
+		if err != nil || !v.Exists || v.Data != want {
+			t.Errorf("hot change %d after retention: %v %v, want %q", i, v.Data, err, want)
+		}
+	}
+	// Just before the first kept change: the kept base checkpoint, which
+	// must hold exactly the value then (or no answer at all).
+	if v, err := rb.At(ctx, 0, p+"hot", h[0].Offset-1); err == nil && v.Data != hot[len(hot)-len(h)-1] {
+		t.Errorf("hot before its kept history: %v, want %q", v.Data, hot[len(hot)-len(h)-1])
+	}
+
+	// "old" changes again: it needs (and gets) a fresh checkpoint.
+	do("APPEND", p+"old", "c")
+	waitFor(func() bool { return len(history(p+"old")) == 1 })
+	e := history(p + "old")[0]
+	if v, err := rb.At(ctx, 0, p+"old", e.UnitEnd); err != nil || v.Data != "abc" {
+		t.Errorf("old after its new change: %v, %v; want abc", v.Data, err)
+	}
+	if v, err := rb.At(ctx, 0, p+"old", e.Offset-1); err != nil || v.Data != "ab" {
+		t.Errorf("old just before its new change: %v, %v; want ab", v.Data, err)
+	}
+
+	do("DEL", p+"ready", p+"hot", p+"multi", p+"old", p+"done")
+	cancel()
+	<-runErr
 }
