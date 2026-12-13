@@ -41,7 +41,7 @@ chronokey get -at 5m session:8812          # the value 5 minutes ago
 chronokey get -at 2026-12-13T14:03:22Z session:8812
 ```
 
-The API listens on 127.0.0.1:7379 and needs a token. Unless
+The API listens on 127.0.0.1:7379 under `/api/` and needs a token. Unless
 `CHRONOKEY_API_TOKEN` is set, `serve` creates one in
 `chronokey-data/api-token` (owner-only), and the CLI reads it there.
 

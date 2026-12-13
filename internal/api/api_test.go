@@ -45,11 +45,11 @@ func get(t *testing.T, url, token string) (int, map[string]any) {
 func TestAuth(t *testing.T) {
 	srv, _ := newTestServer(t)
 	for _, tok := range []string{"", "wrong", "secret-tokenX"} {
-		if code, _ := get(t, srv.URL+"/keys/k/history", tok); code != http.StatusUnauthorized {
+		if code, _ := get(t, srv.URL+"/api/keys/k/history", tok); code != http.StatusUnauthorized {
 			t.Errorf("token %q: status %d, want 401", tok, code)
 		}
 	}
-	if code, _ := get(t, srv.URL+"/keys/k/history", "secret-token"); code != http.StatusOK {
+	if code, _ := get(t, srv.URL+"/api/keys/k/history", "secret-token"); code != http.StatusOK {
 		t.Errorf("right token: status %d, want 200", code)
 	}
 }
@@ -65,7 +65,7 @@ func TestHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Keys with "/" and spaces travel URL-encoded in the path.
-	code, body := get(t, srv.URL+"/keys/user:1%2Fa%20b/history?limit=2", "secret-token")
+	code, body := get(t, srv.URL+"/api/keys/user:1%2Fa%20b/history?limit=2", "secret-token")
 	if code != http.StatusOK {
 		t.Fatalf("status %d: %v", code, body)
 	}
@@ -78,12 +78,19 @@ func TestHistory(t *testing.T) {
 func TestBadRequests(t *testing.T) {
 	srv, _ := newTestServer(t)
 	for _, path := range []string{
-		"/keys/k/history?db=-1",
-		"/keys/k/history?limit=0",
-		"/keys/k/history?from=x",
-		"/keys/k/at",
-		"/keys/k/at?t=yesterday",
-		"/keys/k/at?pos=abc",
+		"/api/keys/k/history?db=-1",
+		"/api/keys/k/history?limit=0",
+		"/api/keys/k/history?from=x",
+		"/api/keys/k/at",
+		"/api/keys/k/at?t=yesterday",
+		"/api/keys/k/at?pos=abc",
+		"/api/keys?db=x",
+		"/api/keys?limit=0",
+		"/api/changes?before=x",
+		"/api/changes?since=today",
+		"/api/heatmap?buckets=0",
+		"/api/heatmap?from=2026-12-13T12:00:00Z&to=2026-12-13T11:00:00Z",
+		"/api/stream?after=x",
 	} {
 		code, body := get(t, srv.URL+path, "secret-token")
 		if msg, _ := body["error"].(string); code != http.StatusBadRequest || msg == "" {
@@ -91,7 +98,7 @@ func TestBadRequests(t *testing.T) {
 		}
 	}
 	// No history for the key: 404, not a server error.
-	if code, _ := get(t, srv.URL+"/keys/k/at?t=2026-12-13T12:00:00Z", "secret-token"); code != http.StatusNotFound {
+	if code, _ := get(t, srv.URL+"/api/keys/k/at?t=2026-12-13T12:00:00Z", "secret-token"); code != http.StatusNotFound {
 		t.Errorf("unknown history: status %d, want 404", code)
 	}
 }
