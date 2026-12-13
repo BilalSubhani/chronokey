@@ -13,6 +13,7 @@ Copy [template.md](template.md) and use the next number.
 | [0003](0003-public-monorepo-plus-private-infra.md) | Public monorepo plus private infra repo | Accepted |
 | [0004](0004-apache-2-license.md) | Apache-2.0 license | Accepted |
 | [0005](0005-shadow-valkey-computes-values.md) | A shadow Valkey computes values | Accepted |
+| [0006](0006-branching-model.md) | One branch and one pull request per task | Accepted |
 
 Still to record, each when its milestone starts: Pebble for history, SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, security
