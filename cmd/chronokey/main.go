@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"syscall"
@@ -95,7 +96,20 @@ func runServe(args []string) error {
 	data := fs.String("data", "chronokey-data", "data directory")
 	listen := fs.String("listen", "127.0.0.1:7379", "API address; keep it on localhost unless it is behind a proxy with TLS")
 	every := fs.Int("checkpoint-every", capture.DefaultCheckpointEvery, "checkpoint a key after this many changes")
+	cpuProfile := fs.String("cpuprofile", "", "write a CPU profile to this file (for performance work)")
 	fs.Parse(args)
+
+	if *cpuProfile != "" {
+		f, err := os.Create(*cpuProfile)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if err := pprof.StartCPUProfile(f); err != nil {
+			return err
+		}
+		defer pprof.StopCPUProfile()
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

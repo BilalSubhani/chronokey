@@ -82,7 +82,12 @@ type Store struct {
 
 // Open opens or creates the store in dir.
 func Open(dir string) (*Store, error) {
-	opts := &pebble.Options{Logger: quietLogger{}}
+	opts := &pebble.Options{
+		Logger: quietLogger{},
+		// A large memtable absorbs bursts of writes before they reach disk,
+		// which cuts flushes and recompaction (write amplification).
+		MemTableSize: 64 << 20,
+	}
 	// Fast compression where data is fresh and rewritten often, zstd on the
 	// bottom levels where most history ends up.
 	opts.ApplyCompressionSettings(func() pebble.DBCompressionSettings { return pebble.DBCompressionGood })
