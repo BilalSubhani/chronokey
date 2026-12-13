@@ -1,6 +1,8 @@
 package main
 
 import (
+	"flag"
+	"strings"
 	"testing"
 	"time"
 )
@@ -40,5 +42,45 @@ func TestRetainFlag(t *testing.T) {
 		if err := (&retention{}).Set(bad); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
+	}
+}
+
+func TestFlagsFromEnv(t *testing.T) {
+	newFS := func() (*flag.FlagSet, *string, *size, *patterns, *retention) {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		listen := fs.String("listen", "127.0.0.1:7379", "")
+		maxValue := sizeFlag(fs, "max-value", 1<<20, "")
+		var skip patterns
+		fs.Var(&skip, "skip", "")
+		retain := &retention{keep: 7 * 24 * time.Hour}
+		fs.Var(retain, "retain", "")
+		return fs, listen, maxValue, &skip, retain
+	}
+	t.Setenv("CHRONOKEY_LISTEN", "0.0.0.0:7379")
+	t.Setenv("CHRONOKEY_MAX_VALUE", "2MiB")
+	t.Setenv("CHRONOKEY_SKIP", "cache:* tmp:*")
+	t.Setenv("CHRONOKEY_RETAIN", "30d session:*=90d")
+
+	fs, listen, maxValue, skip, retain := newFS()
+	if err := parseFlags(fs, []string{"-listen", "127.0.0.1:9000"}); err != nil {
+		t.Fatal(err)
+	}
+	if *listen != "127.0.0.1:9000" {
+		t.Errorf("flag should win over env: %s", *listen)
+	}
+	if *maxValue != 2<<20 {
+		t.Errorf("max-value %d", *maxValue)
+	}
+	if len(*skip) != 2 || (*skip)[1] != "tmp:*" {
+		t.Errorf("skip %q", *skip)
+	}
+	if c := retain.config(); c.Keep != 30*24*time.Hour || len(c.Rules) != 1 || c.Rules[0].Pattern != "session:*" {
+		t.Errorf("retain %+v", c)
+	}
+
+	t.Setenv("CHRONOKEY_MAX_VALUE", "lots")
+	fs, _, _, _, _ = newFS()
+	if err := parseFlags(fs, nil); err == nil || !strings.Contains(err.Error(), "CHRONOKEY_MAX_VALUE") {
+		t.Errorf("bad env value: %v", err)
 	}
 }

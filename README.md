@@ -86,6 +86,18 @@ when the store reaches `-max-store`, it pauses recording until there is
 room again. The gap is marked, so no value is rebuilt across it.
 `GET /api/status` reports disk and store usage.
 
+### Configuring with environment variables
+
+Every flag can also come from the environment, which is easier in Docker
+Compose or systemd: `-retain` is `CHRONOKEY_RETAIN`, `-max-value` is
+`CHRONOKEY_MAX_VALUE`, and so on. A flag on the command line wins. Flags
+you can repeat take a space-separated list:
+
+```sh
+CHRONOKEY_RETAIN="30d session:*=90d cache:*=1d" \
+CHRONOKEY_SKIP="ratelimit:*" chronokey serve
+```
+
 ## Restore
 
 Restore puts keys on the primary back to their value at an earlier moment.

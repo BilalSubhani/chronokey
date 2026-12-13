@@ -51,6 +51,11 @@ const usage = `Usage:
 
 Run "chronokey <command> -h" for the flags of a command.
 
+Every flag can also be set in the environment: -retain is CHRONOKEY_RETAIN,
+-max-value is CHRONOKEY_MAX_VALUE, and so on. A flag on the command line
+wins. Flags you can repeat (-track, -skip, -retain) take a space-separated
+list: CHRONOKEY_RETAIN="7d session:*=30d".
+
 Secrets are read from the environment, never from flags, so they don't
 show up in the process list or shell history:
   CHRONOKEY_REPL_PASSWORD     the primary's replication user
@@ -119,7 +124,9 @@ func runServe(args []string) error {
 	maxStore := sizeFlag(fs, "max-store", 0, "pause recording when the history store reaches this size (50GiB; 0 for no limit)")
 	restoreOn := fs.Bool("restore", false, "allow restoring keys on the primary (needs CHRONOKEY_RESTORE_PASSWORD; see docs/decisions/0018-restore.md)")
 	restoreUser := fs.String("restore-user", "chronokey-restore", "ACL user for restore writes")
-	fs.Parse(args)
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
 
 	if *cpuProfile != "" {
 		f, err := os.Create(*cpuProfile)
@@ -293,6 +300,52 @@ func parsePeriod(s string) (time.Duration, error) {
 	return d, nil
 }
 
+// parseFlags parses args, then fills each flag not given there from its
+// environment variable: -max-value from CHRONOKEY_MAX_VALUE. Containers
+// and service managers are easier to configure that way. Repeatable flags
+// take a space-separated list.
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	var err error
+	fs.VisitAll(func(f *flag.Flag) {
+		if given[f.Name] || err != nil {
+			return
+		}
+		env := envName(f.Name)
+		v, ok := os.LookupEnv(env)
+		if !ok {
+			return
+		}
+		values := []string{v}
+		if _, many := f.Value.(repeatable); many {
+			values = strings.Fields(v)
+		}
+		for _, one := range values {
+			if e := f.Value.Set(one); e != nil {
+				err = fmt.Errorf("%s: %w", env, e)
+				return
+			}
+		}
+	})
+	return err
+}
+
+// envName is the environment variable for a flag: max-value ->
+// CHRONOKEY_MAX_VALUE.
+func envName(flagName string) string {
+	return "CHRONOKEY_" + strings.ToUpper(strings.ReplaceAll(flagName, "-", "_"))
+}
+
+// repeatable marks flags that may be given more than once.
+type repeatable interface{ repeatable() }
+
+func (*patterns) repeatable()  {}
+func (*retention) repeatable() {}
+
 // patterns is a repeatable flag of key patterns.
 type patterns []string
 
@@ -416,7 +469,9 @@ func runHistory(args []string) error {
 	apiAddr, data, db := clientFlags(fs)
 	limit := fs.Int("limit", 100, "at most this many changes (max 1000)")
 	values := fs.Bool("values", false, "also show the value after each change")
-	fs.Parse(args)
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
 	key, err := keyArg(fs)
 	if err != nil {
 		return err
@@ -458,7 +513,9 @@ func runGet(args []string) error {
 	apiAddr, data, db := clientFlags(fs)
 	at := fs.String("at", "", `moment: RFC 3339 time ("2026-12-13T14:03:22Z") or how long ago ("90s", "5m")`)
 	pos := fs.Int64("pos", -1, "store position (from history) instead of a time")
-	fs.Parse(args)
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
 	key, err := keyArg(fs)
 	if err != nil {
 		return err
@@ -531,7 +588,9 @@ func runTail(args []string) error {
 	primary, user := replicaFlags(fs)
 	shadow := fs.String("shadow", "", "shadow Valkey address (host:port); empty runs without a shadow")
 	shadowListen := fs.String("shadow-listen", "127.0.0.1:0", "where Chronokey accepts the shadow's replication connection")
-	fs.Parse(args)
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -568,7 +627,9 @@ func runRestore(args []string) error {
 	at := fs.String("at", "", `moment: RFC 3339 time or how long ago ("5m")`)
 	pos := fs.Int64("pos", -1, "store position (from history) instead of a time")
 	yes := fs.Bool("yes", false, "apply without asking (for scripts)")
-	fs.Parse(args)
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
 	req := map[string]any{"db": *db}
 	switch {
 	case *match != "" && fs.NArg() == 0:
