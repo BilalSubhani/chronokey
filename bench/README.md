@@ -19,7 +19,7 @@ dedicated vCPU, 32 GB; billed by the hour), Ubuntu, Docker installed.
 ```sh
 git clone https://github.com/BilalSubhani/chronokey.git && cd chronokey
 cp dev/.env.example dev/.env    # set two random passwords
-docker compose -f dev/compose.yaml up -d --wait
+docker compose -f dev/compose.yaml -f bench/primary-hostnet.yaml up -d --wait   # primary without docker-proxy
 set -a; . dev/.env; set +a              # passwords for serve and the benchmark
 sudo apt-get install -y golang-go bc   # or Go 1.27 from go.dev
 
@@ -41,6 +41,12 @@ on). Two threads of one core share its execution units and caches, so a
 split like 2-4 / 5-7 would put Chronokey and the load generator on the
 same core (CPUs 4 and 5) and make them slow each other down, which
 then looks like overhead. Hence 0-1 / 2-5 / 6-7.
+
+The primary must run on host networking (bench/primary-hostnet.yaml).
+Through Docker's published port, every byte passes docker-proxy, an
+unpinned process that the benchmark and Chronokey compete for; on
+2026-12-15 that alone made Chronokey look like 3-7% overhead instead of
+0-0.8%.
 
 Bring back the `bench/results/` files, then delete the server. If Chronokey
 costs the primary clearly more than the plain replica, profile it

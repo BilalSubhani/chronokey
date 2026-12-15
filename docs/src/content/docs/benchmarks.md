@@ -43,12 +43,15 @@ the primary, Chronokey and the benchmark each on their own physical cores:
 
 | Command | + plain replica | + Chronokey |
 |---|---:|---:|
-| SET | -0.8% | -3.4% |
-| INCR | -1.1% | -3.4% |
-| LPUSH | -1.5% | -3.2% |
-| HSET (one 100,000-field hash) | -0.7% | -6.6% |
+| SET | +1.2% | 0% |
+| INCR | +2.1% | 0% |
+| LPUSH | +2.0% | -0.3% |
+| HSET (one 100,000-field hash) | +1.0% | -0.8% |
 
-The goal is under 2%, so this isn't there yet. The primary does the same
-work either way (its profile is unchanged); the extra cost most likely
-comes from the extra copies of the stream on the same machine. The next
-measurement puts the primary on a machine of its own.
+The target is under 2%. Differences of about 2% either way are run-to-run
+noise (here the plain replica even measured faster than the primary
+alone). p99 latency rose by at most 0.02 ms against the plain replica.
+
+A first run through Docker's port proxy showed 3-7%: the proxy, not the
+primary, was the bottleneck. The benchmark now runs the primary on host
+networking.

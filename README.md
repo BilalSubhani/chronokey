@@ -172,11 +172,9 @@ scratch, Chronokey, ~280 writes/s and the load generator):
   162 ms, rebuilds p95 456 ms, no errors.
 
 Method and full tables: [bench/results/2026-12-13-load.md](bench/results/2026-12-13-load.md).
-On a dedicated 8-vCPU server with each part on its own cores, recording
-costs the primary **3.2-3.4%** throughput (6.6% on a single huge hash),
-against 0.7-1.5% for a plain replica. That misses the 2% target; the
-primary's own profile is unchanged, so the next step is measuring with
-the primary on its own machine
+On a dedicated 8-vCPU server with each part on its own physical cores,
+recording costs the primary **0% to 0.8%** throughput (target: under 2%),
+the same as a plain replica within noise
 ([results](bench/results/2026-12-15-dedicated.md)).
 
 ## Supported primaries

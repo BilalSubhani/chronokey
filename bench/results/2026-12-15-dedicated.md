@@ -7,29 +7,46 @@ primary 0-1, Chronokey + shadow + scratch 2-5, load generator 6-7.
 
 ## Summary
 
-- **Overhead target (< 2% on the primary): missed.** Chronokey costs the
-  primary 3.2-3.4% throughput on SET, INCR and LPUSH and 6.6% on HSET;
-  a plain Valkey replica costs 0.7-1.5%. So Chronokey's own extra cost is
-  about 2-2.5 points (5-6 on HSET), and p99 rises from about 0.88 ms
-  (replica) to 1.0-1.26 ms.
-- **The primary does no extra work.** A perf profile of the primary's
-  valkey-server during HSET looks the same alone and with Chronokey
-  (kernel networking throughout). The likely cause is the extra copies of
-  the stream on the same machine: Chronokey forwards it to the shadow and
-  pulls checkpoint DUMPs back, and that kernel network work and Docker's
-  port proxy are not pinned, so they can run on the primary's cores. Not
-  proven: the next step is the primary on its own machine.
+- **Overhead target (< 2% on the primary): met**, once the measurement is
+  fair. With the primary on host networking, Chronokey costs it **0% to
+  0.8%** throughput (SET 0%, INCR 0%, LPUSH -0.3%, HSET -0.8%), and p99
+  moves by at most 0.02 ms against a plain replica. Run-to-run noise is
+  about +/-2% (the plain replica even measured slightly faster than the
+  primary alone).
+- **The first run said otherwise** (Chronokey -3.2% to -6.6%, replica
+  -0.7% to -1.5%), because the primary sat behind Docker's port proxy
+  (docker-proxy). That proxy isn't pinned and copies every byte for the
+  benchmark and for Chronokey; Chronokey's connection to the primary went
+  through it too. Removing it raised the primary's own throughput from
+  72k to 84.5k ops/s and the gap disappeared. (In that first setup, a perf
+  profile of the primary was the same with and without Chronokey.)
 - **HSET is a worst case here.** valkey-benchmark's HSET writes 100,000
   fields into one hash (4.5 MB), so every 100th write checkpoints the whole
   4.5 MB value, and since it is over the 1 MiB cap, Chronokey hashes it
-  (SHA-256 was 17% of Chronokey's CPU). Chronokey itself used under half a
-  core. Real workloads spread writes over many keys.
+  (SHA-256 was 17% of Chronokey's CPU). Chronokey used under half a core
+  and it no longer shows on the primary, but it is worth trimming.
 - **Reads are fast and hold up under load**: a write is in history 2.5 ms
   later (p50); rebuilds take 0.5-0.7 ms; 2,000 simulated visitors get p95
   under 7 ms with no errors.
 
 
-## Overhead (bench/overhead.sh 200000 5): 200000 requests x 4 commands, 50 clients, 100000 random keys, median of 5 runs
+### Overhead, primary on host networking: 200000 requests x 4 commands, 50 clients, 100000 random keys, median of 5 runs
+
+Cores: primary 0-1, chronokey/replica 2-5, benchmark 6-7 (of 8).
+
+| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |
+|---|---|---|---|---|
+| SET | 84531 | 85580 (1.2%) | 84531 (0%) | 0.567 / 0.615 / 0.623 |
+| INCR | 84567 | 86356 (2.1%) | 84602 (0%) | 0.519 / 0.631 / 0.655 |
+| LPUSH | 84710 | 86468 (2.0%) | 84424 (-.3%) | 0.415 / 0.503 / 0.503 |
+| HSET | 84998 | 85874 (1.0%) | 84282 (-.8%) | 0.431 / 0.567 / 0.583 |
+
+Catch-up after each burst (s, 1 s ACK granularity): .397677894 .407369162 .194547510 .200527035 .384883986
+Store: 625676894 bytes for about 4000005 changes (156 bytes/change, before compaction)
+
+### Overhead, primary behind Docker's port proxy (first run, not fair)
+
+Same script and pinning:: 200000 requests x 4 commands, 50 clients, 100000 random keys, median of 5 runs
 
 Cores: primary 0-1, chronokey/replica 2-5, benchmark 6-7 (of 8).
 
