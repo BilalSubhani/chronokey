@@ -173,8 +173,8 @@ scratch, Chronokey, ~280 writes/s and the load generator):
 
 Method and full tables: [bench/results/2026-12-13-load.md](bench/results/2026-12-13-load.md).
 On a dedicated 8-vCPU server with each part on its own physical cores,
-recording costs the primary **0% to 0.8%** throughput (target: under 2%),
-the same as a plain replica within noise
+recording costs the primary **at most 1.1%** throughput against a plain
+replica (target: under 2%), confirmed over two runs
 ([results](bench/results/2026-12-15-dedicated.md)).
 
 ## Supported primaries

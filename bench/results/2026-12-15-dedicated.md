@@ -7,12 +7,17 @@ primary 0-1, Chronokey + shadow + scratch 2-5, load generator 6-7.
 
 ## Summary
 
-- **Overhead target (< 2% on the primary): met**, once the measurement is
-  fair. With the primary on host networking, Chronokey costs it **0% to
-  0.8%** throughput (SET 0%, INCR 0%, LPUSH -0.3%, HSET -0.8%), and p99
-  moves by at most 0.02 ms against a plain replica. Run-to-run noise is
-  about +/-2% (the plain replica even measured slightly faster than the
-  primary alone).
+- **Overhead target (< 2% on the primary): met, and confirmed by a second
+  run.** With the primary on host networking, Chronokey costs it 0.2% to
+  1.1% throughput against a plain replica (SET -0.3%, INCR -0.2%, LPUSH
+  -0.9%, HSET -1.1%) and p99 moves by at most 0.016 ms. The confirming
+  run rotated the order of the three setups over 6 rounds, so no setup
+  always ran first.
+- **Unexplained, but the same for both:** the primary alone measured 1-2.6%
+  *slower* than with any replica attached, in both runs and whatever the
+  order. It affects the plain replica and Chronokey equally, so the
+  comparison between them stands; against "alone", Chronokey comes out
+  +0.7% to +1.6%.
 - **The first run said otherwise** (Chronokey -3.2% to -6.6%, replica
   -0.7% to -1.5%), because the primary sat behind Docker's port proxy
   (docker-proxy). That proxy isn't pinned and copies every byte for the
@@ -30,7 +35,21 @@ primary 0-1, Chronokey + shadow + scratch 2-5, load generator 6-7.
   under 7 ms with no errors.
 
 
-### Overhead, primary on host networking: 200000 requests x 4 commands, 50 clients, 100000 random keys, median of 5 runs
+### Overhead, primary on host networking, order rotated (bench/overhead-interleaved.sh 200000 6)
+
+| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |
+|---|---|---|---|---|
+| SET | 84818 | 86096 (+1.5%) | 85837 (+1.2%) | 0.543 / 0.591 / 0.607 |
+| INCR | 84567 | 85874 (+1.5%) | 85727 (+1.4%) | 0.567 / 0.623 / 0.623 |
+| LPUSH | 84567 | 86730 (+2.6%) | 85948 (+1.6%) | 0.415 / 0.495 / 0.503 |
+| HSET | 84638 | 86170 (+1.8%) | 85215 (+0.7%) | 0.479 / 0.551 / 0.567 |
+
+Per-round throughput (ops/s, all 4 commands summed), to show the spread:
+alone      338577 339507 336325 342002 339136 337870
+replica    348856 344685 346292 339035 345092 344955
+chronokey  338805 342151 343839 345137 340956 344468
+
+### Overhead, primary on host networking, fixed order (bench/overhead.sh): 200000 requests x 4 commands, 50 clients, 100000 random keys, median of 5 runs
 
 Cores: primary 0-1, chronokey/replica 2-5, benchmark 6-7 (of 8).
 
