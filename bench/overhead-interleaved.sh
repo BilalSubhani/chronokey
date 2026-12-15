@@ -3,10 +3,10 @@
 # 6-7); needs the primary on host networking (bench/primary-hostnet.yaml)
 # and runs on a dedicated server as root (writes to /root/il).
 # Overhead with the order rotated each round, so no setup always runs first.
-# usage: interleave.sh requests rounds
+# usage: [D=value-bytes] interleave.sh requests rounds
 set -euo pipefail
 cd /root/chronokey; set -a; . dev/.env; set +a
-N=$1; ROUNDS=$2
+N=$1; ROUNDS=$2; D=${D:-3}
 CLI="docker compose -f dev/compose.yaml exec -T primary valkey-cli"
 W=/root/il; rm -rf $W; mkdir -p $W
 [ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' chronokey-dev-primary-1)" = host ] || { echo "primary not on host network"; exit 1; }
@@ -14,7 +14,7 @@ docker update --cpuset-cpus 0-1 chronokey-dev-primary-1 >/dev/null
 docker update --cpuset-cpus 2-5 chronokey-dev-shadow-1 chronokey-dev-scratch-1 >/dev/null
 docker rm -f il-replica >/dev/null 2>&1 || true
 go build -o $W/ck ./cmd/chronokey
-bench() { docker run --rm --network host --cpuset-cpus 6-7 valkey/valkey:8.1 valkey-benchmark -h 127.0.0.1 -p 6379 -t set,incr,lpush,hset -n $N -c 50 -r 100000 --csv 2>/dev/null | tail -n +2; }
+bench() { docker run --rm --network host --cpuset-cpus 6-7 valkey/valkey:8.1 valkey-benchmark -h 127.0.0.1 -p 6379 -t set,incr,lpush,hset -n $N -d $D -c 50 -r 100000 --csv 2>/dev/null | tail -n +2; }
 start() { case $1 in
   alone) ;;
   replica) docker run -d --rm --name il-replica --network host --cpuset-cpus 2-5 valkey/valkey:8.1 valkey-server --port 6399 --bind 127.0.0.1 --save "" --appendonly no --replicaof 127.0.0.1 6379 --masteruser chronokey --masterauth "$CHRONOKEY_REPL_PASSWORD" >/dev/null
@@ -33,10 +33,14 @@ for r in $(seq $ROUNDS); do
   echo "round $r: $order" >&2
   for m in $order; do
     $CLI FLUSHALL >/dev/null
-    start $m; bench > $W/$m.$r.csv; stop $m
+    start $m; bench > $W/$m.$r.csv
+    [ $m = chronokey ] && echo "  chronokey errors: $(grep -c level=ERROR $W/serve.log || true), syncs: $(grep -c "synced with primary" $W/serve.log), store $(du -sh $W/data | cut -f1), disk free $(df -h --output=avail / | tail -1)" >&2
+    stop $m
   done
 done
 median() { sort -n | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}'; }
+echo "Value size: $D bytes, $N requests per command, $ROUNDS rounds (INCR ignores the size)."
+echo
 echo "| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |"
 echo "|---|---|---|---|---|"
 declare -A rps p99

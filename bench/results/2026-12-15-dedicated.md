@@ -133,3 +133,59 @@ the slowest request.
 The first load runs used a binary built without the web UI (the page
 answered 404: 1 request in 11 failed), and a restart without dev/.env
 left Chronokey down. Only the runs above count.
+
+## Large values (bench/overhead-interleaved.sh with D=<bytes>, order rotated)
+
+Chronokey compared with a plain replica is within run-to-run noise at every size. Large values cost the primary throughput with *any* replica attached (up to 13-34% at 16 KB-2 MB), because every replica receives a copy of each value; Chronokey costs no more than a plain replica. Across all 18 Chronokey runs: no errors, no resyncs. INCR rows ignore the size and are left out.
+
+Value size: 1024 bytes, 200000 requests per command, 3 rounds (INCR ignores the size).
+
+| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |
+|---|---|---|---|---|
+| SET | 84854 | 85324 (+0.6%) | 84495 (-0.4%) | 0.607 / 0.687 / 0.695 |
+| LPUSH | 85215 | 85507 (+0.3%) | 84211 (-1.2%) | 0.511 / 0.599 / 0.615 |
+| HSET | 84962 | 84211 (-0.9%) | 84746 (-0.3%) | 0.591 / 0.671 / 0.695 |
+
+Per-round throughput (ops/s, all 4 commands summed), to show the spread:
+alone      339595 343154 338854
+replica    341470 342106 333978
+chronokey  339069 339539 335560
+
+Value size: 16384 bytes, 80000 requests per command, 3 rounds (INCR ignores the size).
+
+| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |
+|---|---|---|---|---|
+| SET | 52875 | 46083 (-12.8%) | 45403 (-14.1%) | 1.527 / 1.663 / 2.847 |
+| LPUSH | 50220 | 44126 (-12.1%) | 51315 (+2.2%) | 1.367 / 1.671 / 1.319 |
+| HSET | 49751 | 43057 (-13.5%) | 50569 (+1.6%) | 1.471 / 1.783 / 1.399 |
+
+Per-round throughput (ops/s, all 4 commands summed), to show the spread:
+alone      235765 239753 236111
+replica    210484 238311 217743
+chronokey  222544 232393 234477
+
+Value size: 262144 bytes, 5000 requests per command, 6 rounds (INCR ignores the size).
+
+| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |
+|---|---|---|---|---|
+| SET | 7825 | 5198 (-33.6%) | 5701 (-27.1%) | 9.119 / 14.711 / 13.591 |
+| LPUSH | 6443 | 6631 (+2.9%) | 6897 (+7.0%) | 8.959 / 8.935 / 8.775 |
+| HSET | 6150 | 6046 (-1.7%) | 6120 (-0.5%) | 9.215 / 9.215 / 9.127 |
+
+Per-round throughput (ops/s, all 4 commands summed), to show the spread:
+alone      108844 105820 101156 111516 105783 101015
+replica    98471 104878 103826 100032 104522 91975
+chronokey  105232 102448 103245 103113 105126 95742
+
+Value size: 2097152 bytes, 600 requests per command, 6 rounds (INCR ignores the size).
+
+| Command | Alone (ops/s) | + plain replica | + Chronokey | p99 alone / replica / Chronokey (ms) |
+|---|---|---|---|---|
+| SET | 920 | 731 (-20.6%) | 740 (-19.6%) | 92.223 / 138.879 / 148.479 |
+| LPUSH | 811 | 853 (+5.3%) | 865 (+6.6%) | 133.887 / 117.183 / 128.511 |
+| HSET | 804 | 808 (+0.4%) | 806 (+0.3%) | 147.583 / 129.087 / 134.399 |
+
+Per-round throughput (ops/s, all 4 commands summed), to show the spread:
+alone      88821 88239 77514 89084 88257 88251
+replica    88118 88165 88186 77395 77383 88166
+chronokey  77357 77432 88114 77401 77420 88137
