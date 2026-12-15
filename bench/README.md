@@ -23,8 +23,8 @@ docker compose -f dev/compose.yaml up -d --wait
 set -a; . dev/.env; set +a              # passwords for serve and the benchmark
 sudo apt-get install -y golang-go bc   # or Go 1.27 from go.dev
 
-# 1. Fair overhead: each part on its own cores
-PRIMARY_CPUS=0-1 CHRONOKEY_CPUS=2-4 BENCH_CPUS=5-7 bench/overhead.sh 200000 5 | tee bench/results/$(date +%F)-overhead.md
+# 1. Fair overhead: each part on its own physical cores (see below)
+PRIMARY_CPUS=0-1 CHRONOKEY_CPUS=2-5 BENCH_CPUS=6-7 bench/overhead.sh 200000 5 | tee bench/results/$(date +%F)-overhead.md
 
 # 2. Timing and load, with the demo shop writing
 go run ./demo -rate 300 &
@@ -33,6 +33,14 @@ CHRONOKEY_API_TOKEN=bench go run ./bench/timing -primary 127.0.0.1:6379 | tee be
 docker run --rm --network host -v "$PWD/bench/load:/load" -e BASE=http://127.0.0.1:7379 \
   -e TOKEN=bench -e VUS=1000 grafana/k6 run /load/visitors.js | tee bench/results/$(date +%F)-load.txt
 ```
+
+Pin by whole physical cores. On most cloud machines each physical core
+runs two hardware threads that Linux numbers as neighbours (check with
+`lscpu -e=CPU,CORE`: on a CCX33, CPUs 0-1 are core 0, 2-3 core 1, and so
+on). Two threads of one core share its execution units and caches, so a
+split like 2-4 / 5-7 would put Chronokey and the load generator on the
+same core (CPUs 4 and 5) and make them slow each other down, which
+then looks like overhead. Hence 0-1 / 2-5 / 6-7.
 
 Bring back the `bench/results/` files, then delete the server. If Chronokey
 costs the primary clearly more than the plain replica, profile it

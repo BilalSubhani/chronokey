@@ -37,9 +37,18 @@ visitors; sharing its answer for 5 seconds took p95 from 2 s to 9 ms.
 
 ## What recording costs the primary
 
-`valkey-benchmark` against the primary with and without Chronokey
-(`bench/overhead.sh`). The first run, with everything on the same two
-cores, measured about 17% lower throughput with Chronokey against about
-8% with a plain replica: most of the difference is CPU contention on the
-shared machine. A fair measurement, with the primary on its own machine,
-is planned before 1.0; the target is under 2%.
+`valkey-benchmark` against the primary alone, with a plain Valkey replica,
+and with Chronokey (`bench/overhead.sh`), on a dedicated 8-vCPU server with
+the primary, Chronokey and the benchmark each on their own physical cores:
+
+| Command | + plain replica | + Chronokey |
+|---|---:|---:|
+| SET | -0.8% | -3.4% |
+| INCR | -1.1% | -3.4% |
+| LPUSH | -1.5% | -3.2% |
+| HSET (one 100,000-field hash) | -0.7% | -6.6% |
+
+The goal is under 2%, so this isn't there yet. The primary does the same
+work either way (its profile is unchanged); the extra cost most likely
+comes from the extra copies of the stream on the same machine. The next
+measurement puts the primary on a machine of its own.

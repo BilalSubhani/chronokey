@@ -172,8 +172,12 @@ scratch, Chronokey, ~280 writes/s and the load generator):
   162 ms, rebuilds p95 456 ms, no errors.
 
 Method and full tables: [bench/results/2026-12-13-load.md](bench/results/2026-12-13-load.md).
-The overhead on the primary still needs a fair measurement with the
-primary on its own machine ([first run](bench/results/2026-12-13-first-overhead.md)).
+On a dedicated 8-vCPU server with each part on its own cores, recording
+costs the primary **3.2-3.4%** throughput (6.6% on a single huge hash),
+against 0.7-1.5% for a plain replica. That misses the 2% target; the
+primary's own profile is unchanged, so the next step is measuring with
+the primary on its own machine
+([results](bench/results/2026-12-15-dedicated.md)).
 
 ## Supported primaries
 
