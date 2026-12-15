@@ -33,8 +33,7 @@ feed and heatmap, with human pauses (`bench/load/visitors.js`, k6):
 | 1,000 | 715 | 162 ms | 456 ms | 0% |
 
 The first run of this test found the heatmap using 73% of the CPU at 300
-visitors; sharing its answer for 5 seconds took p95 from 2 s to 9 ms
-([decision 0026](/decisions/0026-share-heatmap-answers/)).
+visitors; sharing its answer for 5 seconds took p95 from 2 s to 9 ms.
 
 ## What recording costs the primary
 
