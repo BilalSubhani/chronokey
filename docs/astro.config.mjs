@@ -1,6 +1,6 @@
 // The Chronokey docs and landing page (Astro Starlight). Build: pnpm build
-// in docs/; output in docs/dist. Decision records are copied in from
-// docs/decisions by scripts/sync-decisions.mjs, so they live in one place.
+// in docs/; output in docs/dist. The decision records in docs/decisions are
+// internal and stay out of the site.
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 
@@ -18,7 +18,6 @@ export default defineConfig({
         "./src/styles/theme.css",
       ],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/BilalSubhani/chronokey" }],
-      editLink: { baseUrl: "https://github.com/BilalSubhani/chronokey/edit/dev/docs/" },
       lastUpdated: false,
       sidebar: [
         { label: "Start", items: ["getting-started", "how-it-works", "supported-versions", "benchmarks"] },
@@ -27,7 +26,6 @@ export default defineConfig({
           items: ["guides/choosing-what-to-record", "guides/restore", "guides/security", "guides/reverse-proxy"],
         },
         { label: "Reference", items: ["reference/configuration", "reference/cli", "reference/api"] },
-        { label: "Design decisions", collapsed: true, items: [{ autogenerate: { directory: "decisions" } }] },
       ],
     }),
   ],

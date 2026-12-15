@@ -56,6 +56,3 @@ import mode, so replayed keys don't expire on their own halfway through.
 [Restore](/guides/restore/) previews what would change, then writes the
 rebuilt `DUMP`s to the primary in one transaction, only if no key changed
 since the preview.
-
-The reasoning behind each piece, with the alternatives that were rejected,
-is in the [design decisions](/decisions/0005-shadow-valkey-computes-values/).
