@@ -10,8 +10,8 @@
 # plain Valkey replica the same way, as the fair point of comparison.
 #
 # On a machine with enough cores, pin each part to its own so they don't
-# compete (see bench/README.md):
-#   PRIMARY_CPUS=0-1 CHRONOKEY_CPUS=2-4 BENCH_CPUS=5-7 bench/overhead.sh
+# compete; use whole physical cores (see bench/README.md):
+#   PRIMARY_CPUS=0-1 CHRONOKEY_CPUS=2-5 BENCH_CPUS=6-7 bench/overhead.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

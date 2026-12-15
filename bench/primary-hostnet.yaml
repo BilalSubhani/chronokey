@@ -1,0 +1,25 @@
+# Overrides dev/compose.yaml for bench/overhead.sh: the primary on host
+# networking (loopback only), so no docker-proxy sits between it and the
+# benchmark or Chronokey. See bench/README.md.
+services:
+  primary:
+    network_mode: host
+    ports: !reset []
+    command:
+      - valkey-server
+      - --bind
+      - 127.0.0.1
+      - --port
+      - "6379"
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --user
+      - chronokey
+      - "on"
+      - ">${CHRONOKEY_REPL_PASSWORD}"
+      - +psync
+      - +replconf
+      - +ping
+      - +command|info
