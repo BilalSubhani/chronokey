@@ -45,3 +45,22 @@ an expired answer is served for up to 15 seconds while one request
 computes its replacement in the background. Under 300 simulated visitors
 sending the UI's queries on the 2-vCPU demo server, read p95 went from
 13.8 s to 17 ms. The load test now sends the same queries as the UI.
+
+## Update 2, 2026-12-16
+
+On the demo's real history (about a million changes an hour), a fresh
+heatmap of the last hour takes 2-5 s on the 2-vCPU server, and a new
+5-second window started every 5 seconds, so its first viewers waited.
+Two changes:
+
+- Times round to the heatmap's column width (one minute for an hour in
+  60 columns) instead of 5 seconds. The picture moves by whole columns, so
+  nothing visible is lost, and the hour is computed once a minute. The
+  window's length is rounded to whole columns and kept exact, so clients
+  whose two clock readings are a few milliseconds apart still share it.
+- While a window is computed, its viewers get the latest answer for the
+  same question (same window length and filters) if it is at most 15 s
+  old. Only the very first request after a restart waits.
+
+Measured on the demo through Cloudflare: 0.11-0.19 s per request (2.5 s
+for the first after a restart), Chronokey under 5% CPU.
