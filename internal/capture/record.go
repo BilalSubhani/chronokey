@@ -18,6 +18,24 @@ import (
 // before it gets a fresh checkpoint, which bounds the work of a rebuild.
 const DefaultCheckpointEvery = 100
 
+// Large keys get checkpoints less often: a checkpoint copies the whole
+// value, so a key whose last checkpoint was bigger than bigKey waits one
+// extra stretch of CheckpointEvery changes per bigKey bytes, up to
+// maxStretch stretches. A 4.5 MB hash then gets a checkpoint every 7,000
+// changes instead of every 100: rebuilds replay more changes (cheap, about
+// a microsecond each) and recording copies far fewer bytes.
+const (
+	bigKey     = 64 << 10
+	maxStretch = 100
+)
+
+// replaces lists commands that set a key's whole value, so a rebuild
+// doesn't need what came before them.
+var replaces = map[string]bool{
+	"SET": true, "SETEX": true, "PSETEX": true, "GETSET": true, "GETDEL": true,
+	"DEL": true, "UNLINK": true, "RESTORE": true,
+}
+
 // shadowWaitTimeout bounds how long we wait for the shadow to apply the
 // stream up to a checkpoint point.
 const shadowWaitTimeout = 10 * time.Second
@@ -63,6 +81,9 @@ type recorder struct {
 	// TODO: this grows with the number of distinct keys; bound it with an
 	// LRU backed by store lookups.
 	sinceCheckpoint map[dbKey]int
+	// big has the size of the last checkpoint of keys bigger than bigKey
+	// or than the size cap.
+	big map[dbKey]int
 
 	batch *store.Batch
 
@@ -84,7 +105,7 @@ func newRecorder(st *store.Store, every int, keep func(string) bool, maxValue in
 	if every <= 0 {
 		every = DefaultCheckpointEvery
 	}
-	return &recorder{st: st, every: every, keep: keep, maxValue: maxValue, lastPos: last, sinceCheckpoint: map[dbKey]int{}}, nil
+	return &recorder{st: st, every: every, keep: keep, maxValue: maxValue, lastPos: last, sinceCheckpoint: map[dbKey]int{}, big: map[dbKey]int{}}, nil
 }
 
 func (r *recorder) pos(off int64) int64 { return off + r.shift }
@@ -262,11 +283,18 @@ func (r *recorder) segment(units []queuedUnit, shadow *repl.Downstream, ctl *rep
 				dk := dbKey{c.DB, k}
 				n := r.sinceCheckpoint[dk] + 1
 				r.sinceCheckpoint[dk] = n
+				due := n >= r.interval(dk)
+				if size, ok := r.big[dk]; ok && replaces[c.Cmd] {
+					// The old value no longer matters. If it was over the
+					// cap, there is nothing to replay from: checkpoint soon.
+					delete(r.big, dk)
+					due = due || (r.maxValue > 0 && size > r.maxValue)
+				}
 				switch {
 				case (!c.Replayable || u.unknown) && !nowSeen[dk]:
 					nowSeen[dk] = true
 					now = append(now, dk)
-				case n >= r.every && !periodicSeen[dk]:
+				case due && !periodicSeen[dk]:
 					periodicSeen[dk] = true
 					periodic = append(periodic, dk)
 				}
@@ -380,6 +408,7 @@ func (r *recorder) release() {
 // caller holds mu.
 func (r *recorder) forget(k store.KeyRef) {
 	delete(r.sinceCheckpoint, dbKey{k.DB, k.Key})
+	delete(r.big, dbKey{k.DB, k.Key})
 }
 
 // commit writes the pending batch and ends the flush.
@@ -429,15 +458,23 @@ func (r *recorder) checkpoint(keys []dbKey, off int64, ctl *repl.Client) error {
 			}
 		}
 		r.sinceCheckpoint[k] = 0
+		if len(cp.Dump) > bigKey || (r.maxValue > 0 && len(cp.Dump) > r.maxValue) {
+			r.big[k] = len(cp.Dump)
+		} else {
+			delete(r.big, k)
+		}
 		if r.maxValue > 0 && len(cp.Dump) > r.maxValue {
 			h := sha256.Sum256(cp.Dump)
 			cp.Size, cp.Hash, cp.Dump = int64(len(cp.Dump)), h[:], nil
-			// Try again after the key's next change: it may be small by then.
-			r.sinceCheckpoint[k] = r.every - 1
 		}
 		r.batch.AddCheckpoint(cp)
 	}
 	return nil
+}
+
+// interval is how many changes key k may collect before a checkpoint.
+func (r *recorder) interval(k dbKey) int {
+	return r.every * min(1+r.big[k]/bigKey, maxStretch)
 }
 
 var errShadowBehind = errors.New("shadow did not reach the checkpoint offset in time")

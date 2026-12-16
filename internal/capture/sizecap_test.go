@@ -119,3 +119,97 @@ func TestRecordSizeCap(t *testing.T) {
 	cancel()
 	<-runErr
 }
+
+// TestBigKeyCheckpoints changes a hash of about 400 KB a thousand times:
+// at one checkpoint per 100 changes that would be 10 copies of it, but a
+// key that big gets one per 700 changes.
+func TestBigKeyCheckpoints(t *testing.T) {
+	addr, shadowAddr := os.Getenv("CHRONOKEY_TEST_PRIMARY"), os.Getenv("CHRONOKEY_TEST_SHADOW")
+	if addr == "" || shadowAddr == "" {
+		t.Skip("CHRONOKEY_TEST_PRIMARY or CHRONOKEY_TEST_SHADOW not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	primary, err := repl.DialClient(ctx, addr, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer primary.Close()
+	p := "chronokey-bigkey-test:" + strconv.FormatInt(time.Now().UnixNano(), 10) + ":"
+	defer primary.Do("DEL", p+"h", p+"ready")
+
+	runErr, done := make(chan error, 1), make(chan struct{})
+	defer func() { cancel(); <-done }() // stop recording before the store closes
+	go func() {
+		defer close(done)
+		runErr <- Run(ctx, Config{
+			Replica: repl.ReplicaConfig{
+				Addr: addr, User: "chronokey", Password: os.Getenv("CHRONOKEY_REPL_PASSWORD"),
+			},
+			Shadow: &ShadowConfig{Addr: shadowAddr},
+			Store:  st,
+		})
+	}()
+	for i := 0; ; i++ {
+		if _, err := primary.Do("SET", p+"ready", strconv.Itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+		if h, _ := st.History(0, p+"ready", 0, 1<<62, 0); len(h) > 0 {
+			break
+		}
+		select {
+		case err := <-runErr:
+			t.Fatalf("Run stopped: %v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+
+	// 300 fields of random text (DUMP compresses repeats): about 400 KB.
+	var cmds [][]string
+	noise := make([]byte, 1000)
+	for i := range 300 {
+		rand.Read(noise)
+		cmds = append(cmds, []string{"HSET", p + "h", "f" + strconv.Itoa(i), base64.StdEncoding.EncodeToString(noise)})
+	}
+	for range 1000 {
+		cmds = append(cmds, []string{"HINCRBY", p + "h", "n", "1"})
+	}
+	if _, err := primary.Pipeline(cmds); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		h, err := st.History(0, p+"h", 0, 1<<62, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(h) >= 1300 {
+			break
+		}
+		select {
+		case err := <-runErr:
+			t.Fatalf("Run stopped: %v", err)
+		case <-ctx.Done():
+			t.Fatalf("timed out with %d changes recorded", len(h))
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	n, off := 0, int64(-1)
+	for {
+		cp, err := st.CheckpointAfter(0, p+"h", off)
+		if err != nil {
+			break
+		}
+		n, off = n+1, cp.Offset
+	}
+	// One before the first change, then one per 100 changes while the hash
+	// is small (about 50 fields, 3 checkpoints), then one per 700.
+	if n < 2 || n > 6 {
+		t.Errorf("%d checkpoints for 1300 changes of a growing 400 KB hash, want 2-6", n)
+	}
+	t.Logf("%d checkpoints", n)
+}
