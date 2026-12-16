@@ -35,3 +35,13 @@ Errors are passed on but not kept; at most 64 answers are held.
 - Same machine, same test, after the change: 300 visitors at p95 9 ms;
   1,000 visitors at 715 requests a second with p95 162 ms and no errors
   (bench/results/2026-12-13-load.md).
+
+## Update, 2026-12-16
+
+The cache missed for real visitors: the UI sends its own "now" as `to`,
+so every request had a different query. The cache key now rounds `from`
+and `to` down to 5 seconds (and the request uses the rounded times), and
+an expired answer is served for up to 15 seconds while one request
+computes its replacement in the background. Under 300 simulated visitors
+sending the UI's queries on the 2-vCPU demo server, read p95 went from
+13.8 s to 17 ms. The load test now sends the same queries as the UI.
