@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -92,19 +93,82 @@ func TestShortCache(t *testing.T) {
 	}
 }
 
+// ke is the key of the hour from 09:00 to 10:00 in 60 columns.
+func ke(t *testing.T, keys func(*http.Request) (string, string)) string {
+	k, _ := keys(httptest.NewRequest("GET", "/api/heatmap?from=2026-12-16T09:00:00Z&to=2026-12-16T10:00:00Z&buckets=60", nil))
+	return k
+}
+
 func TestRoundTimes(t *testing.T) {
-	key := roundTimes(5 * time.Second)
-	a := httptest.NewRequest("GET", "/api/heatmap?from=2026-12-16T09:00:01.123Z&to=2026-12-16T10:00:01.123Z&top=25", nil)
-	b := httptest.NewRequest("GET", "/api/heatmap?top=25&to=2026-12-16T10:00:04.999Z&from=2026-12-16T09:00:04.999Z", nil)
-	c := httptest.NewRequest("GET", "/api/heatmap?from=2026-12-16T09:00:05Z&to=2026-12-16T10:00:05Z&top=25", nil)
-	ka, kb, kc := key(a), key(b), key(c)
+	keys := roundTimes(5 * time.Second)
+	req := func(q string) *http.Request { return httptest.NewRequest("GET", "/api/heatmap?"+q, nil) }
+	a := req("from=2026-12-16T09:00:01.123Z&to=2026-12-16T10:00:01.123Z&top=25")
+	b := req("top=25&to=2026-12-16T10:00:04.999Z&from=2026-12-16T09:00:04.999Z")
+	c := req("from=2026-12-16T09:01:05Z&to=2026-12-16T10:01:05Z&top=25")
+	d := req("from=2026-12-16T09:30:05Z&to=2026-12-16T10:00:05Z&top=25")
+	ka, fa := keys(a)
+	kb, _ := keys(b)
+	kc, fc := keys(c)
+	_, fd := keys(d)
 	if ka != kb {
 		t.Errorf("same 5 seconds, different keys: %q, %q", ka, kb)
 	}
-	if ka == kc {
-		t.Errorf("next 5 seconds shares the key %q", ka)
+	if ka == kc || fa != fc {
+		t.Errorf("next minute: key %q (want new), family %q (want %q)", kc, fc, fa)
+	}
+	if fd == fa {
+		t.Errorf("a half-hour window shares the hour's family %q", fd)
 	}
 	if got := a.URL.Query().Get("to"); got != "2026-12-16T10:00:00Z" {
 		t.Errorf("request now asks for to=%q, want the rounded time", got)
+	}
+	// Two clock readings a few milliseconds apart still share a key.
+	g := req("from=2026-12-16T09:00:42.130Z&to=2026-12-16T10:00:42.123Z&buckets=60")
+	if kg, _ := keys(g); kg != ke(t, keys) {
+		t.Errorf("window a few ms short of an hour: key %q", kg)
+	}
+	// An hour in 60 columns rounds to whole minutes.
+	e := req("from=2026-12-16T09:00:42Z&to=2026-12-16T10:00:42Z&buckets=60")
+	f := req("from=2026-12-16T09:00:05Z&to=2026-12-16T10:00:05Z&buckets=60")
+	ke, _ := keys(e)
+	kf, _ := keys(f)
+	if ke != kf || e.URL.Query().Get("to") != "2026-12-16T10:00:00Z" {
+		t.Errorf("same minute of an hour in 60 columns: keys %q, %q", ke, kf)
+	}
+}
+
+// TestFamilyAnswer: the hour window moves on a minute; the first viewer of
+// the new window gets the previous window's answer at once.
+func TestFamilyAnswer(t *testing.T) {
+	var calls atomic.Int32
+	slow := func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		time.Sleep(100 * time.Millisecond)
+		writeJSON(w, http.StatusOK, map[string]string{"to": r.URL.Query().Get("to")})
+	}
+	c := newShortCache(time.Second, 8)
+	c.keys = roundTimes(5 * time.Second)
+	srv := httptest.NewServer(c.wrap(slow))
+	defer srv.Close()
+	get := func(from, to string) (string, time.Duration) {
+		start := time.Now()
+		resp, err := http.Get(srv.URL + "/?from=" + from + "&to=" + to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b), time.Since(start)
+	}
+	if _, d := get("2026-12-16T09:00:00Z", "2026-12-16T10:00:00Z"); d < 100*time.Millisecond {
+		t.Errorf("first answer took %v, want a computation", d)
+	}
+	body, d := get("2026-12-16T09:01:05Z", "2026-12-16T10:01:05Z")
+	if d > 50*time.Millisecond || !strings.Contains(body, "10:00:00") {
+		t.Errorf("next window: %q after %v, want the previous answer at once", body, d)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if body, _ := get("2026-12-16T09:01:05Z", "2026-12-16T10:01:05Z"); !strings.Contains(body, "10:01:00") || calls.Load() != 2 {
+		t.Errorf("after the refresh: %q, calls %d; want the new window, computed once", body, calls.Load())
 	}
 }

@@ -110,7 +110,7 @@ func (s *Server) Handler() http.Handler {
 	// Many viewers ask for the same heatmap; it scans every change in its
 	// window, so share each answer for a few seconds.
 	heatmaps := newShortCache(5*time.Second, 64)
-	heatmaps.key = roundTimes(5 * time.Second)
+	heatmaps.keys = roundTimes(5 * time.Second)
 	api.HandleFunc("GET /api/heatmap", heatmaps.wrap(s.heatmap))
 	api.HandleFunc("GET /api/stream", s.stream)
 	api.HandleFunc("GET /api/status", s.status)
