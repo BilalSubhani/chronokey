@@ -55,11 +55,15 @@ test("JSON strings diff by line", async ({ page }) => {
   await page.screenshot({ path: `${shots}/json.png`, fullPage: true });
 });
 
-test("narrow screens stack the rail above the key", async ({ page }) => {
+test("on a phone, a key opens full screen and the tab bar stays", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
   await page.getByLabel("Find keys").fill("leaderboard");
   await page.getByRole("link", { name: /leaderboard/ }).click();
   await expect(page.getByRole("slider", { name: "Change" })).toBeVisible();
+  await expect(page.getByLabel("Find keys")).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Views" })).toBeInViewport();
   await page.screenshot({ path: `${shots}/mobile.png`, fullPage: true });
+  await page.getByRole("link", { name: "All keys" }).click();
+  await expect(page.getByLabel("Find keys")).toBeVisible();
 });

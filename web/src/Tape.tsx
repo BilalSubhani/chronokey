@@ -70,6 +70,7 @@ export function Tape({ changes, index, onChange }: Props) {
       </div>
       <div className="tape-axis" aria-hidden="true">
         <span>{timeMs(changes[0].time)}</span>
+        {changes.length > 2 && <span className="tape-mid">{timeMs(t0 + span / 2)}</span>}
         <span>{timeMs(changes[changes.length - 1].time)}</span>
       </div>
     </div>
