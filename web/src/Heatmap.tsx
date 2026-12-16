@@ -5,10 +5,10 @@ import { href } from "./router";
 import { duration, timeMs } from "./format";
 
 const ranges = [
-  { label: "15 minutes", ms: 15 * 60_000 },
-  { label: "1 hour", ms: 3_600_000 },
-  { label: "6 hours", ms: 6 * 3_600_000 },
-  { label: "24 hours", ms: 24 * 3_600_000 },
+  { label: "15 minutes", short: "15 min", ms: 15 * 60_000 },
+  { label: "1 hour", short: "1 hour", ms: 3_600_000 },
+  { label: "6 hours", short: "6 hours", ms: 6 * 3_600_000 },
+  { label: "24 hours", short: "24 hours", ms: 24 * 3_600_000 },
 ];
 const buckets = 60;
 
@@ -39,37 +39,35 @@ export function HeatmapView() {
     <section className="page" aria-labelledby="heat-h">
       <div className="page-head">
         <h1 id="heat-h">Hot keys</h1>
-        <p className="muted small">
-          The keys that changed most, and when. Each column is {h ? duration(h.bucket_ms) : "…"}; darker means more changes.
-        </p>
+        <p>The keys that changed most, and when. Each column is {h ? duration(h.bucket_ms) : "…"}; stronger colour means more changes.</p>
       </div>
-      <div className="feed-filter">
-        <label className="small muted">
-          Key pattern
-          <input className="input mono" type="search" placeholder="*" value={match} spellCheck={false}
+      <div className="toolbar">
+        <div className="field field-search">
+          <label htmlFor="heat-match" className="field-label">Key pattern</label>
+          <input id="heat-match" className="input mono" type="search" placeholder="*" value={match} spellCheck={false}
             autoComplete="off" onChange={(e) => setMatch(e.target.value)} />
-        </label>
+        </div>
         <div className="segmented" role="radiogroup" aria-label="Time range">
           {ranges.map((r, i) => (
-            <button key={r.label} role="radio" aria-checked={i === range} className="button" onClick={() => setRange(i)}>
-              Last {r.label}
+            <button key={r.label} role="radio" aria-checked={i === range} aria-label={`Last ${r.label}`} onClick={() => setRange(i)}>
+              {r.short}
             </button>
           ))}
         </div>
       </div>
       {q.error && <p className="error">{q.error.message}</p>}
-      {h && h.keys.length === 0 && <p className="muted">No key matching <code>{pattern}</code> changed in the last {ranges[range].label}.</p>}
+      {h && h.keys.length === 0 && <p className="note">No key matching <code>{pattern}</code> changed in the last {ranges[range].label}.</p>}
       {h && h.keys.length > 0 && (
         <div className="heat" style={{ "--cols": buckets } as React.CSSProperties}>
           <div className="heat-row heat-all">
-            <span className="heat-key muted small">All keys</span>
+            <span className="heat-key muted">All keys</span>
             <span className="heat-cells" role="img" aria-label={`All matching keys: ${h.all.reduce((a, b) => a + b, 0)} changes`}>
               {h.all.map((n, i) => (
                 <span key={i} className="heat-bar" style={{ height: `${(n / allMax) * 100}%` }}
                   title={`${timeMs(t0 + i * h.bucket_ms)}: ${n} changes`} />
               ))}
             </span>
-            <span className="heat-total small muted">{h.all.reduce((a, b) => a + b, 0)}</span>
+            <span className="heat-total muted">{h.all.reduce((a, b) => a + b, 0)}</span>
           </div>
           {h.keys.map((k) => (
             <div className="heat-row" key={`${k.db}/${k.key}`}>
@@ -83,10 +81,10 @@ export function HeatmapView() {
                     title={`${timeMs(t0 + i * h.bucket_ms)}: ${n} changes`} />
                 ))}
               </span>
-              <span className="heat-total small">{k.total}</span>
+              <span className="heat-total">{k.total}</span>
             </div>
           ))}
-          <div className="heat-row heat-axis small muted" aria-hidden="true">
+          <div className="heat-row heat-axis muted" aria-hidden="true">
             <span />
             <span className="heat-axis-labels"><span>{timeMs(h.from)}</span><span>{timeMs(h.to)}</span></span>
             <span />
@@ -94,7 +92,7 @@ export function HeatmapView() {
         </div>
       )}
       {h && (
-        <p className="muted small">
+        <p className="note">
           {h.distinct_keys} {h.distinct_keys === 1 ? "key" : "keys"} changed in this range
           {h.truncated && ". Only the most recent million changes were counted; narrow the range or the pattern for exact numbers"}.
         </p>

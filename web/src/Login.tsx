@@ -28,19 +28,25 @@ export function Login() {
   return (
     <main className="login">
       <form onSubmit={submit}>
-        <h1>Log in to Chronokey</h1>
-        <p className="muted">
+        <span className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          Chronokey
+        </span>
+        <h1>Log in</h1>
+        <p>
           Paste the API token. It's in <code>chronokey-data/api-token</code> on the server, or in{" "}
           <code>CHRONOKEY_API_TOKEN</code> if you set one.
         </p>
         {/* A username field lets password managers store the token. */}
         <input type="text" name="username" autoComplete="username" value="chronokey" readOnly hidden />
-        <label htmlFor="token" className="small">API token</label>
-        <input
-          id="token" name="token" type="password" className="input mono" required autoFocus
-          autoComplete="current-password" spellCheck={false}
-          aria-describedby={error ? "login-error" : undefined}
-        />
+        <div className="field">
+          <label htmlFor="token" className="field-label">API token</label>
+          <input
+            id="token" name="token" type="password" className="input mono" required autoFocus
+            autoComplete="current-password" spellCheck={false}
+            aria-describedby={error ? "login-error" : undefined}
+          />
+        </div>
         {error && <p id="login-error" className="error small" role="alert">{error}</p>}
         <button className="button primary" type="submit" disabled={busy}>
           {busy ? "Logging in…" : "Log in"}

@@ -5,6 +5,7 @@ import { href, useRoute } from "./router";
 import { ago } from "./format";
 import { KeyDetail } from "./KeyDetail";
 import { RestoreDialog, useRestoreEnabled } from "./Restore";
+import { Select, databases } from "./Select";
 
 export function KeysView() {
   const route = useRoute();
@@ -23,21 +24,25 @@ export function KeysView() {
   const [restoring, setRestoring] = useState(false);
 
   return (
-    <div className="keys">
+    <div className={route.arg !== undefined ? "keys has-key" : "keys"}>
       <aside className="rail" aria-label="Keys">
         <div className="rail-search">
-          <label htmlFor="match" className="small muted">Find keys (patterns like <code>session:*</code>)</label>
-          <input
-            id="match" className="input mono" type="search" placeholder="*" value={match}
-            onChange={(e) => setMatch(e.target.value)} spellCheck={false} autoComplete="off"
-          />
-          <label className="small muted" style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-            Database
+          <div className="field">
+            <label htmlFor="match" className="field-label">Find keys (patterns like <code>session:*</code>)</label>
             <input
-              className="input" type="number" min={0} max={15} value={db} style={{ width: "4.5rem" }}
-              onChange={(e) => (location.hash = href("keys", undefined, { db: e.target.value }))}
+              id="match" className="input mono" type="search" placeholder="*" value={match}
+              onChange={(e) => setMatch(e.target.value)} spellCheck={false} autoComplete="off"
             />
-          </label>
+          </div>
+          <Select
+            label="Database" hideLabel value={String(db)} options={databases}
+            onChange={(v) => (location.hash = href("keys", undefined, { db: v }))}
+          />
+          {keys.isSuccess && (
+            <span className="rail-count" aria-live="polite">
+              {list.length}{keys.hasNextPage ? "+" : ""} {list.length === 1 ? "key" : "keys"}
+            </span>
+          )}
           {restoreEnabled && list.length > 0 && (
             <button className="button small" style={{ justifySelf: "start" }} onClick={() => setRestoring(true)}>
               Restore matching keys…
@@ -50,33 +55,31 @@ export function KeysView() {
             <li key={k.key}>
               <a href={href("keys", k.key, { db })} aria-current={route.arg === k.key ? "true" : undefined}>
                 <span className="rail-key">{k.key}</span>
-                <span className="rail-meta" style={{ display: "block" }}>
-                  {k.last_cmd} {ago(k.last_time)}
-                </span>
+                <span className="rail-meta"><b>{k.last_cmd}</b> {ago(k.last_time)}</span>
               </a>
             </li>
           ))}
           {keys.isSuccess && list.length === 0 && !keys.hasNextPage && (
-            <li className="small muted" style={{ padding: "0.6rem" }}>
+            <li className="rail-note">
               No key matching <code>{pattern}</code> has changed since recording started.
             </li>
           )}
           {keys.hasNextPage && (
-            <li style={{ padding: "0.5rem" }}>
+            <li className="rail-more">
               <button className="button small" onClick={() => keys.fetchNextPage()} disabled={keys.isFetchingNextPage}>
                 {list.length ? "Show more keys" : "Keep searching"}
               </button>
             </li>
           )}
-          {keys.error && <li className="small error" style={{ padding: "0.6rem" }}>{keys.error.message}</li>}
+          {keys.error && <li className="rail-note error">{keys.error.message}</li>}
         </ul>
       </aside>
       {route.arg !== undefined ? (
         <KeyDetail key={`${db}/${route.arg}`} db={db} name={route.arg} />
       ) : (
-        <section className="empty">
+        <section className="empty key-empty">
           <h2>Pick a key to see its history</h2>
-          <p className="muted">
+          <p>
             Every change Chronokey recorded shows up on a timeline. Drag along it, or use the arrow keys,
             to see the value at that moment and what the change did.
           </p>

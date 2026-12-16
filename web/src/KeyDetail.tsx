@@ -51,29 +51,39 @@ export function KeyDetail({ db, name }: { db: number; name: string }) {
   const first = changes[0], last = changes[changes.length - 1];
   return (
     <section className="detail" aria-labelledby="key-name">
+      <a className="back" href={href("keys", undefined, { db })}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+        All keys
+      </a>
       <div className="detail-head">
         <h1 id="key-name">{name}</h1>
-        <span className="muted small">
+        <p>
           {changes.length} {changes.length === 1 ? "change" : "changes"} over{" "}
-          {duration(new Date(last.time).getTime() - new Date(first.time).getTime())}, database {db}
+          {duration(new Date(last.time).getTime() - new Date(first.time).getTime())} in database {db}
           {changes.length >= 1000 && (anchor === undefined ? " (the latest 1,000)" : " (1,000 around the linked moment)")}
-        </span>
+        </p>
       </div>
 
       <Tape changes={changes} index={index} onChange={select} />
 
       <div className="moment">
         <span className="moment-time" title={dateTime(c.time)}>{timeMs(c.time)}</span>
-        <span className="moment-cmd">{c.cmd}</span>
-        <span className="muted small">
+        <span className="chip">{c.cmd}</span>
+        <span className="moment-of">
           Change {index + 1} of {changes.length}
           {!c.replayable && ", read other keys, so the value comes from a snapshot"}
         </span>
         <div className="stepper">
-          <button className="button" onClick={() => select(index - 1)} disabled={index === 0}>Previous change</button>
-          <button className="button" onClick={() => select(index + 1)} disabled={index === changes.length - 1}>Next change</button>
+          <button className="button" onClick={() => select(index - 1)} disabled={index === 0} aria-label="Previous change">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+            Previous
+          </button>
+          <button className="button" onClick={() => select(index + 1)} disabled={index === changes.length - 1} aria-label="Next change">
+            Next
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+          </button>
           {restoreEnabled && (
-            <button className="button" onClick={() => setRestoring(true)}>Restore to this moment…</button>
+            <button className="button restore" onClick={() => setRestoring(true)}>Restore to this moment…</button>
           )}
         </div>
       </div>
@@ -83,7 +93,7 @@ export function KeyDetail({ db, name }: { db: number; name: string }) {
       ) : value.data ? (
         <ValueView value={value.data.value} before={before.data?.value} />
       ) : (
-        <p className="muted">Rebuilding the value…</p>
+        <p className="note">Rebuilding the value…</p>
       )}
       {restoring && <RestoreDialog db={db} keyName={name} pos={c.unit_end} onClose={() => setRestoring(false)} />}
     </section>

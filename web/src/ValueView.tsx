@@ -42,7 +42,7 @@ export function ValueView({ value, before, showReplay = true }: { value: Value; 
   const expiryChanged = !!before?.exists && value.exists && before.expire_at !== value.expire_at;
   const meta = (
     <div className="value-meta">
-      <span>{value.exists ? type : "Key doesn't exist at this moment"}</span>
+      {value.exists ? <span className="chip type">{type}</span> : <span>Key doesn't exist at this moment</span>}
       {value.expire_at !== undefined && (
         <span className={expiryChanged ? "d-added" : undefined}>
           {expiryChanged ? "Expiry set: " : "Expires "}

@@ -3,24 +3,25 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { api, type FeedChange } from "./api";
 import { href } from "./router";
 import { timeMs, dateTime } from "./format";
+import { Select, databases } from "./Select";
+
+const anyDatabase = [{ value: "", label: "All databases" }, ...databases];
 
 // Filter is the pattern and database inputs shared by both feeds.
 function Filter({ match, setMatch, db, setDb, children }: {
   match: string; setMatch: (s: string) => void; db: string; setDb: (s: string) => void; children?: React.ReactNode;
 }) {
   return (
-    <div className="feed-filter">
-      <label className="small muted">
-        Key pattern
-        <input className="input mono" type="search" placeholder="*" value={match} spellCheck={false}
+    <div className="toolbar">
+      <div className="field field-search">
+        <label htmlFor="feed-match" className="field-label">Key pattern</label>
+        <input id="feed-match" className="input mono" type="search" placeholder="*" value={match} spellCheck={false}
           autoComplete="off" onChange={(e) => setMatch(e.target.value)} />
-      </label>
-      <label className="small muted">
-        Database
-        <input className="input" type="number" min={0} max={15} placeholder="all" value={db}
-          onChange={(e) => setDb(e.target.value)} style={{ width: "5.5rem" }} />
-      </label>
-      {children}
+      </div>
+      <div className="field-db">
+        <Select label="Database" value={db} options={anyDatabase} onChange={setDb} />
+      </div>
+      {children && <div className="toolbar-end">{children}</div>}
     </div>
   );
 }
@@ -31,13 +32,13 @@ function Rows({ changes, fresh }: { changes: FeedChange[]; fresh?: number }) {
       {changes.map((c) => (
         <li key={c.position} className={fresh !== undefined && c.position > fresh ? "feed-new" : undefined}>
           <time className="mono" dateTime={c.time} title={dateTime(c.time)}>{timeMs(c.time)}</time>
-          <span className="moment-cmd">{c.cmd}</span>
+          <span className="chip">{c.cmd}</span>
           <span className="feed-keys">
             {c.keys.map((k) => (
               <a key={k} className="mono" href={href("keys", k, { db: c.db, pos: c.position })}>{k}</a>
             ))}
           </span>
-          <span className="small muted">
+          <span className="feed-extra">
             {c.db !== 0 && `db ${c.db}`}
             {c.txn_id ? `${c.db !== 0 ? ", " : ""}in a transaction` : ""}
           </span>
@@ -64,18 +65,20 @@ export function ChangesView() {
     <section className="page" aria-labelledby="changes-h">
       <div className="page-head">
         <h1 id="changes-h">Changes</h1>
-        <p className="muted small">Everything recorded, newest first. Pick a key to see it at that moment.</p>
+        <p>Everything recorded, newest first. Pick a key to see it at that moment.</p>
       </div>
       <Filter match={match} setMatch={setMatch} db={db} setDb={setDb}>
-        <button className="button" onClick={() => q.refetch()}>Refresh</button>
+        <button className="button" onClick={() => q.refetch()} disabled={q.isFetching}>
+          {q.isFetching && !q.isFetchingNextPage ? "Refreshing…" : "Refresh"}
+        </button>
       </Filter>
       {q.error && <p className="error">{q.error.message}</p>}
       <Rows changes={changes} />
       {q.isSuccess && changes.length === 0 && !q.hasNextPage && (
-        <p className="muted">No change to a key matching <code>{pattern}</code> has been recorded.</p>
+        <p className="note">No change to a key matching <code>{pattern}</code> has been recorded.</p>
       )}
       {q.hasNextPage && (
-        <button className="button" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
+        <button className="button" style={{ justifySelf: "start" }} onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
           {changes.length ? "Show older changes" : "Keep searching"}
         </button>
       )}
@@ -140,20 +143,21 @@ export function LiveView() {
     <section className="page" aria-labelledby="live-h">
       <div className="page-head">
         <h1 id="live-h">Live</h1>
-        <p className="muted small" role="status">
-          {state === "open" ? `Following new changes, ${rate} per second` : state === "connecting" ? "Connecting…" : "Disconnected. Reload to try again."}
-        </p>
+        <p>Changes as they're recorded, newest first.</p>
       </div>
       <Filter match={match} setMatch={setMatch} db={db} setDb={setDb}>
+        <span className="status" data-state={state} role="status">
+          {state === "open" ? `Following new changes, ${rate}/s` : state === "connecting" ? "Connecting…" : "Disconnected. Reload to try again."}
+        </span>
         <button className="button" aria-pressed={paused} onClick={() => setPaused(!paused)}>
           {paused ? `Resume (${pending.current.length} waiting)` : "Pause"}
         </button>
       </Filter>
       {changes.length === 0 && state === "open" && (
-        <p className="muted">Waiting for the next change to a key matching <code>{pattern}</code>.</p>
+        <p className="note">Waiting for the next change to a key matching <code>{pattern}</code>.</p>
       )}
       <Rows changes={changes} fresh={seenAt.current} />
-      {changes.length === keep && <p className="muted small">Showing the latest {keep}. Older ones are under Changes.</p>}
+      {changes.length === keep && <p className="note">Showing the latest {keep}. Older ones are under <a href={href("changes")}>Changes</a>.</p>}
     </section>
   );
 }
