@@ -51,18 +51,34 @@ func TestShortCache(t *testing.T) {
 	if n := calls.Load(); n != 2 {
 		t.Errorf("calls %d, want 2", n)
 	}
-	time.Sleep(250 * time.Millisecond) // expired: computed again
-	fetch("a=1")
+	// Expired but recent: the old answer comes back at once, and one
+	// replacement is computed in the background.
+	time.Sleep(250 * time.Millisecond)
+	start := time.Now()
+	for range 5 {
+		fetch("a=1")
+	}
+	if d := time.Since(start); d > 40*time.Millisecond {
+		t.Errorf("expired answer took %v to serve, want it without waiting", d)
+	}
+	time.Sleep(100 * time.Millisecond)
 	if n := calls.Load(); n != 3 {
-		t.Errorf("calls after expiry %d, want 3", n)
+		t.Errorf("calls after expiry %d, want 3 (one refresh)", n)
+	}
+	// Much older than the TTL: computed again while the caller waits.
+	time.Sleep(700 * time.Millisecond)
+	start = time.Now()
+	fetch("a=1")
+	if d := time.Since(start); d < 50*time.Millisecond || calls.Load() != 4 {
+		t.Errorf("stale answer: took %v, calls %d; want a fresh computation", d, calls.Load())
 	}
 	// Errors reach the caller but aren't kept.
 	if code, _ := fetch("fail=1"); code != http.StatusBadRequest {
 		t.Errorf("error status %d", code)
 	}
 	fetch("fail=1")
-	if n := calls.Load(); n != 5 {
-		t.Errorf("calls after two failures %d, want 5", n)
+	if n := calls.Load(); n != 6 {
+		t.Errorf("calls after two failures %d, want 6", n)
 	}
 	// The cache stays bounded.
 	for i := range 10 {
@@ -73,5 +89,22 @@ func TestShortCache(t *testing.T) {
 	c.mu.Unlock()
 	if n > 4 {
 		t.Errorf("%d entries, want at most 4", n)
+	}
+}
+
+func TestRoundTimes(t *testing.T) {
+	key := roundTimes(5 * time.Second)
+	a := httptest.NewRequest("GET", "/api/heatmap?from=2026-12-16T09:00:01.123Z&to=2026-12-16T10:00:01.123Z&top=25", nil)
+	b := httptest.NewRequest("GET", "/api/heatmap?top=25&to=2026-12-16T10:00:04.999Z&from=2026-12-16T09:00:04.999Z", nil)
+	c := httptest.NewRequest("GET", "/api/heatmap?from=2026-12-16T09:00:05Z&to=2026-12-16T10:00:05Z&top=25", nil)
+	ka, kb, kc := key(a), key(b), key(c)
+	if ka != kb {
+		t.Errorf("same 5 seconds, different keys: %q, %q", ka, kb)
+	}
+	if ka == kc {
+		t.Errorf("next 5 seconds shares the key %q", ka)
+	}
+	if got := a.URL.Query().Get("to"); got != "2026-12-16T10:00:00Z" {
+		t.Errorf("request now asks for to=%q, want the rounded time", got)
 	}
 }

@@ -58,6 +58,8 @@ export default function () {
   }
   get("/api/changes?limit=100", "read");
   sleep(1 + Math.random() * 2);
-  get("/api/heatmap", "read");
+  // Like the UI: the last hour, with the visitor's own "now".
+  const to = new Date(), from = new Date(to - 3600e3);
+  get(`/api/heatmap?from=${from.toISOString()}&to=${to.toISOString()}&buckets=60&top=25`, "read");
   sleep(2 + Math.random() * 3);
 }
