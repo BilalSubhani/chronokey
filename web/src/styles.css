@@ -278,6 +278,9 @@ a { color: inherit; }
 .tick.nonreplayable { background: none; border-left: 2px dotted var(--faint); }
 .tick.past { background: var(--ink); }
 .tick.past.nonreplayable { background: none; border-left-color: var(--ink); }
+/* Many changes: hairline ticks, so bursts read as density, not a block. */
+.dense .tick { width: 1px; translate: -0.5px 0; opacity: 0.55; }
+.dense .tick.nonreplayable { border-left-width: 1px; }
 .playhead {
   position: absolute; top: -5px; bottom: -5px; width: 2px; translate: -1px 0;
   background: var(--accent); pointer-events: none;
