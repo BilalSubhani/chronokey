@@ -43,7 +43,7 @@ export function Tape({ changes, index, onChange }: Props) {
     <div className="tape">
       <div
         ref={track}
-        className="tape-track"
+        className={changes.length > 150 ? "tape-track dense" : "tape-track"}
         role="slider"
         tabIndex={0}
         aria-label="Change"
