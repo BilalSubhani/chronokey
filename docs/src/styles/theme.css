@@ -1,31 +1,196 @@
-/* The same palette and type as the app (web/src/styles.css), so the docs
-   and the product feel like one thing. */
+/* The docs wear the app's clothes (web/src/styles.css): the same palette,
+   type, 4px spacing, hairline rules and one accent that marks only "you are
+   here". Starlight's own variables are set from the app's tokens; the few
+   rules below replace its pill buttons and filled highlights with the
+   app's square controls and left-bar selection. */
 :root {
+  --ground: #0f1217;
+  --surface: #161a21;
+  --sunk: #0b0e12;
+  --ink: #e7eaef;
+  --muted: #8d96a5;
+  --rule: #252b35;
+  --rule-strong: #363e4b;
+  --accent: #ff4f8a;
+  --accent-wash: #2b1620;
+  --radius: 6px;
+  --gutter: clamp(1rem, 2.4vw, 1.75rem);
+
   --sl-font: "Instrument Sans", system-ui, sans-serif;
   --sl-font-mono: "JetBrains Mono", ui-monospace, monospace;
-  /* dark (Starlight's default) */
-  --sl-color-accent-low: #3a1424;
-  --sl-color-accent: #ff5c93;
-  --sl-color-accent-high: #ffc2d6;
-  --sl-color-black: #12161d;
-  --sl-color-gray-6: #1a2029;
-  --sl-color-gray-5: #2a323e;
-  --sl-color-gray-3: #8b95a5;
-  --sl-color-white: #e6eaf0;
+
+  --sl-color-accent-low: var(--accent-wash);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: var(--muted);
+  --sl-color-gray-5: var(--rule-strong);
+  --sl-color-gray-6: var(--surface);
+  --sl-color-black: var(--ground);
+
+  --sl-color-bg: var(--ground);
+  --sl-color-bg-nav: var(--ground);
+  --sl-color-bg-sidebar: var(--ground);
+  --sl-color-bg-inline-code: var(--sunk);
+  --sl-color-hairline: var(--rule);
+  --sl-color-hairline-light: var(--rule);
+  --sl-color-hairline-shade: var(--rule);
+  --sl-color-text: var(--ink);
+  --sl-color-text-accent: var(--ink);
+
+  /* The app's type scale, a step larger for reading. */
+  --sl-text-body: 1rem;
+  --sl-text-h1: 2rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.1875rem;
+  --sl-text-h4: 1.0625rem;
+  --sl-text-h5: 1rem;
+  --sl-line-height: 1.65;
+  --sl-line-height-headings: 1.25;
+
+  --sl-nav-height: 3.5rem;
+  --sl-nav-pad-x: var(--gutter);
+  --sl-content-pad-x: var(--gutter);
+  --sl-sidebar-pad-x: var(--gutter);
 }
 :root[data-theme="light"] {
-  --sl-color-accent-low: #fbe0ea;
-  --sl-color-accent: #d6336c;
-  --sl-color-accent-high: #6b0f31;
-  --sl-color-white: #1a2230;
-  --sl-color-gray-1: #1a2230;
-  --sl-color-gray-3: #5b6576;
-  --sl-color-gray-5: #d5dae1;
-  --sl-color-gray-6: #f3f5f7;
-  --sl-color-gray-7: #f8f9fb;
-  --sl-color-black: #ffffff;
+  --ground: #f5f6f8;
+  --surface: #ffffff;
+  --sunk: #eef0f3;
+  --ink: #161a21;
+  --muted: #5c6575;
+  --rule: #e2e5ea;
+  --rule-strong: #c9ced6;
+  --accent: #c8215a;
+  --accent-wash: #fbe7ee;
+  --sl-color-gray-7: var(--surface);
 }
-.site-title { font-weight: 600; }
-.hero .tagline { max-width: 34rem; }
-/* The mark is a small glyph next to the name, as in the app. */
+
+/* ---- Header: the app's bar. Ink title, no coloured text. ---- */
+.site-title { color: var(--ink); font-size: 1.0625rem; font-weight: 600; gap: 0.5rem; }
 .site-title img { height: 1.1rem; width: auto; }
+site-search button {
+  border-radius: var(--radius);
+  border-color: var(--rule-strong);
+  background: var(--surface);
+  color: var(--muted);
+}
+site-search button:hover { border-color: var(--muted); color: var(--ink); }
+site-search kbd { background: var(--sunk); border-radius: 4px; }
+
+/* The theme picker: a quiet control like the app's Log out. */
+starlight-theme-select select { font-size: 0.8125rem; color: var(--muted); }
+starlight-theme-select select:hover { color: var(--ink); }
+
+/* ---- Sidebar: like the app's key list, the current page gets a left bar
+   and a wash, not a filled pink block. ---- */
+.sidebar-content { --sl-sidebar-item-padding-inline: 0.75rem; }
+.sidebar-content .large { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.sidebar-content a {
+  font-size: 0.9375rem;
+  border-radius: 0 4px 4px 0;
+  border-inline-start: 2px solid transparent;
+  color: var(--muted);
+}
+.sidebar-content a:hover { color: var(--ink); }
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover {
+  background: var(--accent-wash);
+  border-inline-start-color: var(--accent);
+  color: var(--ink);
+  font-weight: 500;
+}
+.sidebar-content ul ul { border-inline-start: none; }
+
+/* ---- On this page: current entry in ink with the accent bar. ---- */
+starlight-toc a { color: var(--muted); }
+starlight-toc a[aria-current="true"] {
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+starlight-toc h2, mobile-starlight-toc .toggle { font-size: 0.8125rem; color: var(--muted); }
+
+/* ---- Content ---- */
+.sl-markdown-content a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
+.sl-markdown-content a:hover { text-decoration-thickness: 2px; }
+.sl-markdown-content :is(h1, h2, h3, h4) { font-weight: 600; letter-spacing: -0.01em; }
+.sl-markdown-content :not(pre) > code {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.content-panel { border-top-color: var(--rule); }
+h1#_top { font-weight: 600; letter-spacing: -0.015em; }
+
+/* Tables, as in the app: hairlines, no zebra. */
+.sl-markdown-content table { font-size: 0.9375rem; }
+.sl-markdown-content :is(th, td) { border-color: var(--rule); }
+.sl-markdown-content tr:nth-child(2n) { background: none; }
+.sl-markdown-content th { color: var(--muted); font-weight: 500; }
+
+/* Asides: hairline box with a coloured edge, not a tinted block. */
+.starlight-aside {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-inline-start: 3px solid var(--sl-color-asides-border, var(--accent));
+  border-radius: var(--radius);
+}
+
+/* ---- Landing page ---- */
+.hero { padding-block: clamp(2.5rem, 8vw, 5rem) clamp(1.5rem, 5vw, 3rem); }
+.hero h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+.hero .tagline { max-width: 36rem; color: var(--muted); font-size: 1.0625rem; }
+
+/* Buttons: the app's square controls. Primary is ink on ground. */
+.sl-link-button {
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  min-height: 2.5rem;
+}
+.sl-link-button.primary { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+.sl-link-button.primary:hover { background: var(--ink); opacity: 0.9; }
+.sl-link-button.minimal,
+.sl-link-button.secondary {
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+  padding-inline: 1rem;
+}
+.sl-link-button.minimal:hover,
+.sl-link-button.secondary:hover { border-color: var(--muted); }
+
+/* Pagination links at the bottom of a page. */
+.pagination-links a {
+  border-radius: var(--radius);
+  border-color: var(--rule);
+  background: var(--surface);
+  box-shadow: none;
+}
+.pagination-links a:hover { border-color: var(--rule-strong); }
+.pagination-links .link-title { color: var(--ink); font-size: 1rem; }
+
+/* A terminal block with no title needs no title bar. */
+.expressive-code .frame.is-terminal:not(.has-title) .header { display: none; }
+.expressive-code .frame.is-terminal:not(.has-title) pre { border-top-width: 1px; border-radius: 6px; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Phone header buttons and the "On this page" toggle: the app's controls. */
+button.sl-menu-button,
+site-search button[data-open-modal] {
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: none;
+}
+mobile-starlight-toc .toggle {
+  border-radius: var(--radius);
+  border-color: var(--rule-strong);
+  background: var(--surface);
+}
