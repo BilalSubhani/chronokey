@@ -52,3 +52,17 @@ and the database pickers were bare number boxes.
   tests cover both; one test checks the phone flow.
 - `web/e2e/shoot.mjs` takes screenshots at phone, tablet and desktop
   widths in light and dark, for reviewing UI changes.
+
+## Addendum: the docs site
+
+The docs site (Astro Starlight) now uses the app's tokens. Starlight's colour
+variables are set from the app's palette. A few overrides replace its pill buttons,
+filled sidebar highlight and terminal window dots with the app's square controls,
+left-bar selection and flat panels. Code block colours come from per-theme values in
+`astro.config.mjs`, because Expressive Code bakes its colours in at build time and
+does not resolve page CSS variables.
+
+Rejected: a custom docs layout instead of Starlight. It would mean rebuilding
+search, navigation and the table of contents for a visual change. Also rejected:
+leaving Starlight's default look, because the docs and the product would then look
+like two different projects.
