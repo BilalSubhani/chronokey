@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 88 88" fill="none">
+  <!-- Chronokey: a rewind arc around a key. Pink on light, lighter pink on dark. -->
+  <style>svg{color:#c8215a}@media (prefers-color-scheme:dark){svg{color:#ff4f8a}}</style>
+  <path d="M 20.4 39.2 A 28 28 0 1 0 58.6 71.1" stroke="currentColor" stroke-width="7.5"/>
+  <path d="M 65.5 47 A 28 28 0 0 0 24.5 25.5" stroke="currentColor" stroke-width="7.5"/>
+  <polygon points="18,17 18,32 33,32" fill="currentColor"/>
+  <circle cx="40" cy="50" r="11.5" stroke="currentColor" stroke-width="7.5"/>
+  <path d="M 51.5 50 H 92 V 57 H 87 V 67 H 79.5 V 57 H 74.5 V 64.5 H 67 V 57 H 51.5 Z" fill="currentColor"/>
+</svg>

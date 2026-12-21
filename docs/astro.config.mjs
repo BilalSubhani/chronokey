@@ -10,7 +10,8 @@ export default defineConfig({
     starlight({
       title: "Chronokey",
       description: "A time machine for Redis and Valkey: see what any key held at any moment, and put it back.",
-      logo: { src: "./src/assets/mark.svg", replacesTitle: false },
+      logo: { src: "./src/assets/logo.svg", replacesTitle: false },
+      favicon: "/favicon.svg",
       customCss: [
         "@fontsource/instrument-sans/400.css",
         "@fontsource/instrument-sans/600.css",
