@@ -25,9 +25,12 @@ enc=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1],
 
 n=$(get "/api/keys/$enc/history?limit=100" | json 'len(d["changes"])')
 [ "$n" -gt 0 ] && pass "history ($n changes)" || fail history
-now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-r=$(get "/api/keys/$enc/at?t=$now" | json '"exists" if d["value"]["exists"] else "deleted"') \
-  && pass "value now ($r)" || fail "value at a moment"
+# Ask for the value at the key's last change, not "now": after a restart the
+# history has a gap, and Chronokey won't rebuild a value across it until the
+# key changes again.
+at=$(get "/api/keys?limit=50" | json 'd["keys"][len(d["keys"])//2]["last_time"]')
+r=$(get "/api/keys/$enc/at?t=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$at")" | json '"exists" if d["value"]["exists"] else "deleted"') \
+  && pass "value at its last change ($r)" || fail "value at a moment"
 get "/api/changes?limit=20" | json 'len(d["changes"])' >/dev/null && pass changes || fail changes
 get "/api/heatmap" >/dev/null && pass heatmap || fail heatmap
 get /api/status >/dev/null && pass status || fail status

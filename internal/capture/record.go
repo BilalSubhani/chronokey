@@ -36,9 +36,17 @@ var replaces = map[string]bool{
 	"DEL": true, "UNLINK": true, "RESTORE": true,
 }
 
-// shadowWaitTimeout bounds how long we wait for the shadow to apply the
-// stream up to a checkpoint point.
-const shadowWaitTimeout = 10 * time.Second
+// How long we wait for the shadow to apply the stream up to a checkpoint
+// point. shadowWaitTimeout is how long it may go without progress: a shadow
+// that is still loading its snapshot, or whose offset keeps moving, is slow
+// but working (right after a full sync on a busy machine it can take well
+// over 10 s). shadowWaitMax caps the whole wait, because forwarding is
+// paused meanwhile and the primary drops a replica whose output buffer stays
+// over its soft limit for 60 s. Variables so tests can shorten them.
+var (
+	shadowWaitTimeout = 10 * time.Second
+	shadowWaitMax     = 50 * time.Second
+)
 
 type dbKey struct {
 	db  int
@@ -482,7 +490,9 @@ var errShadowBehind = errors.New("shadow did not reach the checkpoint offset in 
 // waitShadow polls ROLE until the shadow has applied the stream up to off.
 // Forwarding is paused while we wait, so the shadow can't pass off.
 func waitShadow(ctl *repl.Client, off int64) error {
-	deadline := time.Now().Add(shadowWaitTimeout)
+	start := time.Now()
+	lastMove := start
+	last := int64(-2)
 	delay := 20 * time.Microsecond
 	for {
 		v, err := ctl.Do("ROLE")
@@ -498,9 +508,15 @@ func waitShadow(ctl *repl.Client, off int64) error {
 			if got > off {
 				return errStop{fmt.Errorf("shadow at offset %d, past checkpoint offset %d", got, off)}
 			}
+			// Still syncing (loading the snapshot) or moving: it is working.
+			if string(v.Elems[3].Str) != "connected" || got != last {
+				lastMove = time.Now()
+				last = got
+			}
 		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%w: %w (want %d)", errShadowLost, errShadowBehind, off)
+		now := time.Now()
+		if now.Sub(lastMove) > shadowWaitTimeout || now.Sub(start) > shadowWaitMax {
+			return fmt.Errorf("%w: %w (want %d, at %d after %v)", errShadowLost, errShadowBehind, off, last, now.Sub(start).Round(time.Millisecond))
 		}
 		time.Sleep(delay)
 		delay = min(2*delay, time.Millisecond)
