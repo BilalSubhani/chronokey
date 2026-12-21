@@ -78,3 +78,18 @@ Changing the colours alone left the docs with Starlight's layout: a landing page
 Rejected:
 - **Writing the landing page in Markdown with CSS hooks.** Markdown can't express the two-column bands.
 - **A feature-card grid for the four facts.** It's the generic SaaS look, and the facts read better as a spec sheet.
+
+## Addendum 3: the docs frame
+
+The docs frame takes its layout and behaviour from fumadocs.dev, which Bilal picked as the reference. It is our own CSS on Starlight, with no code taken from Fumadocs.
+
+- **Wide screens:**
+  - **No top bar:** the logo and search head the sidebar, and GitHub and the theme picker sit at its foot.
+  - **Raised panel:** the page is a panel beside the sidebar.
+  - **"On this page":** a slim 15rem column on a thin track.
+  - **Sidebar:** group names carry icons, and the current page gets a soft filled highlight.
+- **Mid widths:** "On this page" becomes the panel's top strip.
+- **Phones:** keep a top bar and a menu.
+- **Page title:** every page opens with its title and its one-line description (`PageTitle` override).
+
+Rejected: switching to Fumadocs. It is a React framework, so the docs site would need to be rebuilt for a layout we can get with overrides. Content, search and URLs stay as they are.
