@@ -3,6 +3,10 @@ title: Getting started
 description: Run Chronokey with Docker in two minutes, then point it at your own primary.
 ---
 
+import ThemeImage from "../../components/ThemeImage.astro";
+import keyDark from "../../assets/screens/key-dark.png";
+import keyLight from "../../assets/screens/key-light.png";
+
 ## Try it with demo data
 
 This starts Chronokey, a throwaway primary and a fake shop writing about
@@ -14,8 +18,15 @@ docker compose -f deploy/compose.yaml -f deploy/try.yaml up -d
 docker compose -f deploy/compose.yaml exec chronokey chronokey token
 ```
 
-Open <http://127.0.0.1:7379> and log in with the token. Try the **Live**
+Open [http://127.0.0.1:7379](http://127.0.0.1:7379) and log in with the token. Try the **Live**
 view, then open a `cart:` key and drag along its timeline.
+
+<ThemeImage
+  dark={keyDark}
+  light={keyLight}
+  alt="A cart key in Chronokey, stopped at an HINCRBY on its timeline, with the field it added highlighted."
+  caption="A key at one moment: its timeline, the change at the playhead and the value it left behind."
+/>
 
 ## Record your own primary
 

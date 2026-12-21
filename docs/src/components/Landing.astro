@@ -1,13 +1,15 @@
 ---
 // The landing page, shown in place of Starlight's hero, so the page is laid out
-// here rather than in Markdown: the hero shows a key's timeline and its value
-// at 14:03, as the app does, and the sections below are a short spec sheet.
+// here rather than in Markdown.
+// The hero is a screenshot of the app; the sections below pair short text
+// with an example, then list the product's facts as a spec sheet.
 import { Code } from "@astrojs/starlight/components";
 
-// cart:u8812 between 14:01:30 and 14:04:30 (180 s): seconds of each change.
-const changes = [6, 9, 15, 31, 33, 34, 48, 62, 64, 71, 88, 90, 91, 92, 104, 116, 117, 129, 131, 132, 151, 152, 160, 171, 172];
-const at = 111.907; // 14:03:21.907, the moment shown
-const pct = (s: number) => `${(s / 180) * 100}%`;
+import ThemeImage from "./ThemeImage.astro";
+import keyDark from "../assets/screens/key-dark.png";
+import keyLight from "../assets/screens/key-light.png";
+import heatDark from "../assets/screens/heatmap-dark.png";
+import heatLight from "../assets/screens/heatmap-light.png";
 
 const cli = `$ chronokey history cart:u8812
 TIME                     POSITION  COMMAND
@@ -49,44 +51,28 @@ const traits = [
 ---
 
 <div class="landing not-content">
-  <section class="hero-grid">
-    <div class="copy">
+  <section class="hero">
+    <div class="hero-copy">
       <h1 id="_top">What did this key hold at 14:03?</h1>
-      <p class="lede">
-        Chronokey records every write to your Redis or Valkey primary by joining it as a replica. Pick a key,
-        drag along its timeline and see its exact value at any moment, what changed it and what it held before.
-        Then put it back if you need to.
-      </p>
-      <div class="actions">
-        <a class="sl-link-button primary" href="/getting-started/">Get started</a>
-        <a class="sl-link-button secondary" href="https://demo.chronokey.dev">Open the live demo</a>
+      <div class="hero-side">
+        <p class="lede">
+          Chronokey records every write to your Redis or Valkey primary by joining it as a replica. Pick a key,
+          drag along its timeline and see its exact value at any moment, what changed it and what it held before.
+          Then put it back if you need to.
+        </p>
+        <div class="actions">
+          <a class="sl-link-button primary" href="/getting-started/">Get started</a>
+          <a class="sl-link-button secondary" href="https://demo.chronokey.dev">Open the live demo</a>
+        </div>
       </div>
     </div>
-
-    <figure class="product" aria-label="A key's timeline in Chronokey, stopped at 14:03:21">
-      <div class="p-head">
-        <span class="p-key">cart:u8812</span>
-        <span class="p-meta">25 changes in 3 min, database 0</span>
-      </div>
-      <div class="tape" aria-hidden="true">
-        {changes.map((s) => <i class:list={["tick", { past: s <= at }]} style={`left:${pct(s)}`} />)}
-        <b class="playhead" style={`left:${pct(at)}`} />
-      </div>
-      <div class="axis" aria-hidden="true"><span>14:01:30</span><span>14:03:00</span><span>14:04:30</span></div>
-      <div class="moment">
-        <span class="time">14:03:21.907</span>
-        <span class="cmd">HSET</span>
-        <span class="p-meta">Change 18 of 25</span>
-      </div>
-      <table class="val">
-        <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-        <tbody>
-          <tr><td>cable-coil</td><td>2</td></tr>
-          <tr class="added"><td>coupon</td><td>WINTER</td></tr>
-          <tr><td>kb-75</td><td>1</td></tr>
-        </tbody>
-      </table>
-    </figure>
+    <ThemeImage
+      dark={keyDark}
+      light={keyLight}
+      alt="Chronokey showing the key cart:u102. The playhead is stopped at 18:18:43 on its timeline, at an HINCRBY that added lube-kit to the cart, and the new field is highlighted."
+      sizes="(min-width: 72rem) 72rem, 100vw"
+      eager
+    />
   </section>
 
   <section class="band">
@@ -98,6 +84,23 @@ const traits = [
       </p>
     </div>
     <Code code={cli} lang="sh" frame="none" />
+  </section>
+
+  <section class="band">
+    <div class="band-text">
+      <h2>See which keys are busy, and when</h2>
+      <p>
+        Hot keys draws the keys that changed most as rows of minutes. A burst across many keys, a key that never
+        stops changing or a job that runs at the wrong time shows up at a glance. Click a cell to open that key at
+        that minute.
+      </p>
+    </div>
+    <ThemeImage
+      dark={heatDark}
+      light={heatLight}
+      alt="The Hot keys view: the busiest keys of the last hour as rows of one-minute cells, with two bursts where many keys changed at once."
+      sizes="(min-width: 72rem) 44rem, 100vw"
+    />
   </section>
 
   <section class="spec" aria-label="What it is like to run">
@@ -132,92 +135,29 @@ const traits = [
   .landing h2 { color: var(--ink); margin: 0; }
   .landing p { margin: 0; }
 
-  /* Hero: copy on the left, the product on the right; stacked on phones. */
-  .hero-grid {
+  /* Hero: the headline and its copy side by side, the app full width below. */
+  .hero { padding-block: clamp(2.5rem, 7vw, 5rem) var(--section); }
+  .hero-copy {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    gap: clamp(2.5rem, 5vw, 4.5rem);
-    align-items: center;
-    padding-block: clamp(2.5rem, 7vw, 5.5rem) var(--section);
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: clamp(1.5rem, 5vw, 4.5rem);
+    align-items: end;
+    margin-bottom: clamp(2rem, 5vw, 3.5rem);
   }
-  .copy h1#_top {
-    font-size: clamp(2.375rem, 5.2vw, 3.75rem);
+  .hero-copy h1#_top {
+    font-size: clamp(2.375rem, 5.6vw, 4rem);
     line-height: 1.02;
     font-weight: 600;
     letter-spacing: -0.03em;
-    max-width: 13ch;
+    max-width: 12ch;
   }
   .lede {
-    margin-top: 1.25rem !important;
     max-width: var(--measure);
     font-size: 1.0625rem;
     line-height: 1.6;
     color: var(--muted);
   }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
-
-  /* The product, drawn like the app's key view. */
-  .product {
-    margin: 0;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    background: var(--surface);
-    padding: 1.25rem 1.25rem 0.5rem;
-    font-size: 0.875rem;
-  }
-  .p-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-  .p-key { font-family: var(--sl-font-mono); font-size: 1rem; font-weight: 600; }
-  .p-meta { color: var(--muted); font-size: 0.8125rem; }
-  .tape {
-    position: relative;
-    height: 3.25rem;
-    margin-top: 1rem;
-    border-radius: 6px;
-    background: var(--sunk);
-    border: 1px solid var(--rule);
-  }
-  .tick {
-    position: absolute; top: 0.625rem; bottom: 0.625rem;
-    width: 2px; translate: -1px 0;
-    background: var(--muted); opacity: 0.35;
-  }
-  .tick.past { background: var(--ink); opacity: 0.85; }
-  .playhead {
-    position: absolute; top: -0.375rem; bottom: -0.375rem;
-    width: 2px; translate: -1px 0;
-    background: var(--accent);
-  }
-  .playhead::before {
-    content: ""; position: absolute; top: 0; left: 50%;
-    width: 0.625rem; height: 0.625rem; translate: -50% 0;
-    background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%);
-  }
-  .axis {
-    display: flex; justify-content: space-between;
-    margin-top: 0.375rem;
-    font-family: var(--sl-font-mono); font-size: 0.75rem; color: var(--muted);
-  }
-  .moment {
-    display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
-    margin-top: 1.25rem; padding-bottom: 1rem;
-    border-bottom: 1px solid var(--rule);
-  }
-  .time { font-family: var(--sl-font-mono); font-size: 1.0625rem; font-weight: 600; }
-  .cmd {
-    font-family: var(--sl-font-mono); font-size: 0.75rem;
-    border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0.125rem 0.375rem;
-  }
-  .val { width: 100%; border-collapse: collapse; margin: 0.25rem 0 0; display: table; }
-  .val th {
-    text-align: left; font-weight: 500; font-size: 0.75rem; color: var(--muted);
-    padding: 0.5rem 0.5rem; border: 0;
-  }
-  .val td {
-    font-family: var(--sl-font-mono); font-size: 0.8125rem;
-    padding: 0.5rem; border: 0; border-top: 1px solid var(--rule);
-  }
-  .val th:first-child, .val td:first-child { width: 50%; }
-  .val tr.added td { background: var(--added-bg); color: var(--added); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.75rem; }
 
   /* Text-and-code bands: a readable column of prose beside the example. */
   .band,
@@ -233,6 +173,7 @@ const traits = [
   .spec h2 { font-size: 1.375rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
   .band-text p { margin-top: 0.75rem; max-width: var(--measure); color: var(--muted); line-height: 1.65; }
   .band-text .more { margin-top: 1.25rem; }
+  .band :global(.shot) { min-width: 0; }
   .band-text a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
   .landing :global(.expressive-code) { margin: 0; min-width: 0; }
 
@@ -251,15 +192,14 @@ const traits = [
   .try { padding-bottom: var(--section); }
 
   @media (max-width: 56rem) {
-    .hero-grid,
+    .hero-copy,
     .band,
     .try,
     .row { grid-template-columns: minmax(0, 1fr); }
     .row { gap: 0.5rem; padding-block: 1.5rem; }
-    .copy h1#_top { max-width: 14ch; }
+    .hero-copy h1#_top { max-width: 14ch; }
   }
   @media (max-width: 30rem) {
-    .product { padding-inline: 1rem; }
     .actions .sl-link-button { flex: 1 1 auto; justify-content: center; }
   }
 </style>
