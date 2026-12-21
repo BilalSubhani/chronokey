@@ -1,0 +1,265 @@
+---
+// The landing page, shown in place of Starlight's hero, so the page is laid out
+// here rather than in Markdown: the hero shows a key's timeline and its value
+// at 14:03, as the app does, and the sections below are a short spec sheet.
+import { Code } from "@astrojs/starlight/components";
+
+// cart:u8812 between 14:01:30 and 14:04:30 (180 s): seconds of each change.
+const changes = [6, 9, 15, 31, 33, 34, 48, 62, 64, 71, 88, 90, 91, 92, 104, 116, 117, 129, 131, 132, 151, 152, 160, 171, 172];
+const at = 111.907; // 14:03:21.907, the moment shown
+const pct = (s: number) => `${(s / 180) * 100}%`;
+
+const cli = `$ chronokey history cart:u8812
+TIME                     POSITION  COMMAND
+2026-12-13 14:02:58.114  48211903  HINCRBY
+2026-12-13 14:03:21.907  48212455  HSET
+2026-12-13 14:03:22.031  48212460  DEL
+
+$ chronokey get -at 2026-12-13T14:03:22Z cart:u8812
+at:       2026-12-13 14:03:21.907 (position 48212455)
+type:     hash
+value:    {
+            "cable-coil": "2",
+            "coupon": "WINTER",
+            "kb-75": "1"
+          }`;
+
+const try3 = `git clone https://github.com/BilalSubhani/chronokey.git && cd chronokey
+docker compose -f deploy/compose.yaml -f deploy/try.yaml up -d
+docker compose -f deploy/compose.yaml exec chronokey chronokey token`;
+
+const traits = [
+  {
+    h: "Nothing changes in your app",
+    p: "Chronokey connects to the primary the way a replica does, with an ACL user that can only replicate. No client library, no proxy in the write path, no MONITOR. If Chronokey stops, your primary doesn’t notice.",
+  },
+  {
+    h: "Exact for every type",
+    p: "A dedicated Valkey receives the same stream and computes each value, so hashes, sorted sets, streams, INCRBYFLOAT, Lua scripts and MULTI blocks all come out exactly as the primary had them.",
+  },
+  {
+    h: "Safe by default",
+    p: "The API listens on localhost and needs a token. Restore is off until you turn it on, writes through its own narrow ACL user, and refuses to write if a key changed since you previewed it.",
+  },
+  {
+    h: "One container",
+    p: "UI, API and recorder are one Go binary, about 36 MB as an image. History lives on local disk with per-pattern retention, a value size cap and disk alerts, so it can’t fill the machine.",
+  },
+];
+---
+
+<div class="landing not-content">
+  <section class="hero-grid">
+    <div class="copy">
+      <h1 id="_top">What did this key hold at 14:03?</h1>
+      <p class="lede">
+        Chronokey records every write to your Redis or Valkey primary by joining it as a replica. Pick a key,
+        drag along its timeline and see its exact value at any moment, what changed it and what it held before.
+        Then put it back if you need to.
+      </p>
+      <div class="actions">
+        <a class="sl-link-button primary" href="/getting-started/">Get started</a>
+        <a class="sl-link-button secondary" href="https://demo.chronokey.dev">Open the live demo</a>
+      </div>
+    </div>
+
+    <figure class="product" aria-label="A key's timeline in Chronokey, stopped at 14:03:21">
+      <div class="p-head">
+        <span class="p-key">cart:u8812</span>
+        <span class="p-meta">25 changes in 3 min, database 0</span>
+      </div>
+      <div class="tape" aria-hidden="true">
+        {changes.map((s) => <i class:list={["tick", { past: s <= at }]} style={`left:${pct(s)}`} />)}
+        <b class="playhead" style={`left:${pct(at)}`} />
+      </div>
+      <div class="axis" aria-hidden="true"><span>14:01:30</span><span>14:03:00</span><span>14:04:30</span></div>
+      <div class="moment">
+        <span class="time">14:03:21.907</span>
+        <span class="cmd">HSET</span>
+        <span class="p-meta">Change 18 of 25</span>
+      </div>
+      <table class="val">
+        <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+        <tbody>
+          <tr><td>cable-coil</td><td>2</td></tr>
+          <tr class="added"><td>coupon</td><td>WINTER</td></tr>
+          <tr><td>kb-75</td><td>1</td></tr>
+        </tbody>
+      </table>
+    </figure>
+  </section>
+
+  <section class="band">
+    <div class="band-text">
+      <h2>Redis keeps only the latest value</h2>
+      <p>
+        A cart emptied itself. A feature flag flipped. A rate limiter let someone through. By the time you look,
+        the value that caused it is gone. Chronokey keeps every one, from the terminal too.
+      </p>
+    </div>
+    <Code code={cli} lang="sh" frame="none" />
+  </section>
+
+  <section class="spec" aria-label="What it is like to run">
+    {traits.map((t) => (
+      <div class="row">
+        <h2>{t.h}</h2>
+        <p>{t.p}</p>
+      </div>
+    ))}
+  </section>
+
+  <section class="try">
+    <div class="band-text">
+      <h2>Try it with a demo shop</h2>
+      <p>
+        This starts Chronokey, a throwaway primary and a fake shop writing about 300 changes a second. Then open
+        127.0.0.1:7379 and log in with the token it prints.
+      </p>
+      <p class="more"><a href="/how-it-works/">How it works</a></p>
+    </div>
+    <Code code={try3} lang="sh" frame="none" />
+  </section>
+</div>
+
+<style>
+  .landing {
+    --measure: 34rem;
+    --section: clamp(3.5rem, 7vw, 5.5rem);
+    color: var(--ink);
+  }
+  .landing h1,
+  .landing h2 { color: var(--ink); margin: 0; }
+  .landing p { margin: 0; }
+
+  /* Hero: copy on the left, the product on the right; stacked on phones. */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: clamp(2.5rem, 5vw, 4.5rem);
+    align-items: center;
+    padding-block: clamp(2.5rem, 7vw, 5.5rem) var(--section);
+  }
+  .copy h1#_top {
+    font-size: clamp(2.375rem, 5.2vw, 3.75rem);
+    line-height: 1.02;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    max-width: 13ch;
+  }
+  .lede {
+    margin-top: 1.25rem !important;
+    max-width: var(--measure);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
+
+  /* The product, drawn like the app's key view. */
+  .product {
+    margin: 0;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--surface);
+    padding: 1.25rem 1.25rem 0.5rem;
+    font-size: 0.875rem;
+  }
+  .p-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .p-key { font-family: var(--sl-font-mono); font-size: 1rem; font-weight: 600; }
+  .p-meta { color: var(--muted); font-size: 0.8125rem; }
+  .tape {
+    position: relative;
+    height: 3.25rem;
+    margin-top: 1rem;
+    border-radius: 6px;
+    background: var(--sunk);
+    border: 1px solid var(--rule);
+  }
+  .tick {
+    position: absolute; top: 0.625rem; bottom: 0.625rem;
+    width: 2px; translate: -1px 0;
+    background: var(--muted); opacity: 0.35;
+  }
+  .tick.past { background: var(--ink); opacity: 0.85; }
+  .playhead {
+    position: absolute; top: -0.375rem; bottom: -0.375rem;
+    width: 2px; translate: -1px 0;
+    background: var(--accent);
+  }
+  .playhead::before {
+    content: ""; position: absolute; top: 0; left: 50%;
+    width: 0.625rem; height: 0.625rem; translate: -50% 0;
+    background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  .axis {
+    display: flex; justify-content: space-between;
+    margin-top: 0.375rem;
+    font-family: var(--sl-font-mono); font-size: 0.75rem; color: var(--muted);
+  }
+  .moment {
+    display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+    margin-top: 1.25rem; padding-bottom: 1rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .time { font-family: var(--sl-font-mono); font-size: 1.0625rem; font-weight: 600; }
+  .cmd {
+    font-family: var(--sl-font-mono); font-size: 0.75rem;
+    border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0.125rem 0.375rem;
+  }
+  .val { width: 100%; border-collapse: collapse; margin: 0.25rem 0 0; display: table; }
+  .val th {
+    text-align: left; font-weight: 500; font-size: 0.75rem; color: var(--muted);
+    padding: 0.5rem 0.5rem; border: 0;
+  }
+  .val td {
+    font-family: var(--sl-font-mono); font-size: 0.8125rem;
+    padding: 0.5rem; border: 0; border-top: 1px solid var(--rule);
+  }
+  .val th:first-child, .val td:first-child { width: 50%; }
+  .val tr.added td { background: var(--added-bg); color: var(--added); }
+
+  /* Text-and-code bands: a readable column of prose beside the example. */
+  .band,
+  .try {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
+    align-items: start;
+    padding-block: var(--section);
+    border-top: 1px solid var(--rule);
+  }
+  .band-text h2,
+  .spec h2 { font-size: 1.375rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+  .band-text p { margin-top: 0.75rem; max-width: var(--measure); color: var(--muted); line-height: 1.65; }
+  .band-text .more { margin-top: 1.25rem; }
+  .band-text a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
+  .landing :global(.expressive-code) { margin: 0; min-width: 0; }
+
+  /* The spec sheet: four facts as rows, the name in a fixed column. */
+  .spec { border-top: 1px solid var(--rule); padding-block: 0.5rem calc(var(--section) * 0.5); }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: clamp(0.5rem, 5vw, 4.5rem);
+    padding-block: 1.75rem;
+  }
+  .row + .row { border-top: 1px solid var(--rule); }
+  .spec h2 { font-size: 1.0625rem; }
+  .row p { max-width: 38rem; color: var(--muted); line-height: 1.65; }
+
+  .try { padding-bottom: var(--section); }
+
+  @media (max-width: 56rem) {
+    .hero-grid,
+    .band,
+    .try,
+    .row { grid-template-columns: minmax(0, 1fr); }
+    .row { gap: 0.5rem; padding-block: 1.5rem; }
+    .copy h1#_top { max-width: 14ch; }
+  }
+  @media (max-width: 30rem) {
+    .product { padding-inline: 1rem; }
+    .actions .sl-link-button { flex: 1 1 auto; justify-content: center; }
+  }
+</style>

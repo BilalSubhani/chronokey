@@ -66,3 +66,15 @@ Rejected: a custom docs layout instead of Starlight. It would mean rebuilding
 search, navigation and the table of contents for a visual change. Also rejected:
 leaving Starlight's default look, because the docs and the product would then look
 like two different projects.
+
+## Addendum 2: docs layout and spacing
+
+Changing the colours alone left the docs with Starlight's layout: a landing page that was one stretched column (lines of about 130 characters), and 1.5rem between every element whatever it was.
+
+- **Landing page:** it is laid out in `docs/src/components/Landing.astro`, shown in place of Starlight's hero. Starlight's hero component is overridden, and the 404 page keeps the default. The hero has the copy on the left and a drawing of the app's key view on the right: a timeline stopped at 14:03 and the value at that moment. Below it come two text-and-code bands, and the four product facts as rows of a spec sheet (a name column and a text column). Prose is capped at about 34rem.
+- **Docs pages:** spacing follows hierarchy. There is 3.25rem above an h2, 2.25rem above an h3, 0.625rem from a heading to its text, 1rem between paragraphs, and 1.5rem around code, tables and asides. The reading column gets more side padding than the header and sidebar, which stay on the app's gutter. Nothing separates the title from the body, and previous/next are plain links under a rule.
+- **Code-block settings:** these moved to `docs/ec.config.mjs`, because Starlight's `<Code>` component needs them in a separate file when they contain functions.
+
+Rejected:
+- **Writing the landing page in Markdown with CSS hooks.** Markdown can't express the two-column bands.
+- **A feature-card grid for the four facts.** It's the generic SaaS look, and the facts read better as a spec sheet.

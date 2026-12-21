@@ -4,9 +4,6 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 
-// The app's colours (web/src/styles.css) for code blocks, per theme.
-const tone = (dark, light) => ({ theme }) => (theme.type === "dark" ? dark : light);
-
 export default defineConfig({
   site: process.env.DOCS_SITE || "https://chronokey.example",
   integrations: [
@@ -22,29 +19,7 @@ export default defineConfig({
       ],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/BilalSubhani/chronokey" }],
       lastUpdated: false,
-      // Code blocks as flat panels in the app's colours: no window dots.
-      expressiveCode: {
-        themes: ["github-dark-default", "github-light-default"],
-        styleOverrides: {
-          borderRadius: "6px",
-          borderColor: tone("#252b35", "#e2e5ea"),
-          codeBackground: tone("#161a21", "#ffffff"),
-          codeFontFamily: "var(--sl-font-mono)",
-          codeFontSize: "0.875rem",
-          uiFontFamily: "var(--sl-font)",
-          frames: {
-            frameBoxShadowCssValue: "none",
-            editorTabBarBackground: tone("#0b0e12", "#eef0f3"),
-            editorActiveTabBackground: tone("#161a21", "#ffffff"),
-            editorActiveTabIndicatorTopColor: "transparent",
-            editorActiveTabIndicatorBottomColor: tone("#ff4f8a", "#c8215a"),
-            terminalTitlebarBackground: tone("#0b0e12", "#eef0f3"),
-            terminalTitlebarBorderBottomColor: tone("#252b35", "#e2e5ea"),
-            terminalTitlebarDotsOpacity: "0",
-            terminalBackground: tone("#161a21", "#ffffff"),
-          },
-        },
-      },
+      components: { Hero: "./src/components/Hero.astro" },
       sidebar: [
         { label: "Start", items: ["getting-started", "how-it-works", "supported-versions", "benchmarks"] },
         {

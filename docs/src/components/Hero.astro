@@ -1,0 +1,9 @@
+---
+// Starlight's hero, replaced on the landing page only (the 404 page keeps
+// the default).
+import Default from "@astrojs/starlight/components/Hero.astro";
+import Landing from "./Landing.astro";
+const isLanding = Astro.locals.starlightRoute.id === "";
+---
+
+{isLanding ? <Landing /> : <Default />}
