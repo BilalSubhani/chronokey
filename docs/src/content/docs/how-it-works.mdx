@@ -3,18 +3,9 @@ title: How it works
 description: A fake replica, a shadow that computes values, checkpoints, and a scratch that rebuilds the past.
 ---
 
-```
- your primary
-      │  replication stream (Chronokey is a replica)
-      ▼
- Chronokey ─────── same stream ──────▶ shadow Valkey
-      │                                computes every value
-      ▼
- history store: every change + checkpoints
-      │
-      ▼  "value at 14:03?"
- scratch Valkey: checkpoint + replay ──▶ UI / API / CLI
-```
+import FlowDiagram from "../../components/FlowDiagram.astro";
+
+<FlowDiagram />
 
 ## 1. Join as a replica
 

@@ -93,3 +93,14 @@ The docs frame takes its layout and behaviour from fumadocs.dev, which Bilal pic
 - **Page title:** every page opens with its title and its one-line description (`PageTitle` override).
 
 Rejected: switching to Fumadocs. It is a React framework, so the docs site would need to be rebuilt for a layout we can get with overrides. Content, search and URLs stay as they are.
+
+## Addendum 4: images in the docs
+
+- **Landing hero:** a real screenshot of the app replaces the drawn timeline. It is `cart:u102` from the live demo, stopped at an HINCRBY with the added field highlighted, because a real screen says more than a drawing. A second band shows the Hot keys view.
+- **Getting started:** reuses the key screenshot.
+- **Theme:** every screenshot is taken in both themes, and `ThemeImage.astro` shows the one matching the reader's theme. Astro builds AVIF and WebP versions from 640 to 2560px wide, and images below the fold load lazily.
+- **How it works:** the text-art diagram is now an SVG component (`FlowDiagram.astro`) drawn in the page's colours. It needs no second image for dark mode, and screen readers get a text description.
+
+Rejected:
+- **Mock-ups or illustrations of the UI.** They drift from the real app and look like marketing.
+- **One screenshot for both themes.** A dark screenshot on a light page looks pasted in.
