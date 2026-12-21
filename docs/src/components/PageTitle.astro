@@ -1,0 +1,30 @@
+---
+// The page title with its one-line description under it, then a rule, so
+// each page opens with what it is about before the details.
+const PAGE_TITLE_ID = "_top"; // Starlight's skip-link target
+const { title, description } = Astro.locals.starlightRoute.entry.data;
+---
+
+<div class="page-head">
+  <h1 id={PAGE_TITLE_ID}>{title}</h1>
+  {description && <p class="page-lede">{description}</p>}
+</div>
+
+<style>
+  .page-head { padding-bottom: 1.5rem; border-bottom: 1px solid var(--rule); }
+  h1 {
+    margin: 0;
+    font-size: var(--sl-text-h1);
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .page-lede {
+    margin: 0.625rem 0 0;
+    max-width: 38rem;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+</style>

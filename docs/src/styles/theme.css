@@ -61,7 +61,7 @@
   --sl-nav-pad-x: var(--gutter);
   --sl-sidebar-pad-x: var(--gutter);
   --sl-content-pad-x: clamp(1.25rem, 4vw, 3.5rem);
-  --sl-content-width: 44rem;
+  --sl-content-width: 48rem;
 }
 :root[data-theme="light"] {
   --ground: #f5f6f8;
@@ -80,13 +80,29 @@
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* ---------- Header ---------- */
+/* ---------- The frame ----------
+   Docs pages: on wide screens there is no top bar. The logo and search
+   head the sidebar, GitHub and the theme picker sit at its foot, and the
+   page itself is a raised panel beside it, so reading starts at the top
+   of the window. Phones keep a top bar and open the sidebar as a menu.
+   The landing page (no sidebar) keeps a plain top bar. */
+:root {
+  --frame: #0a0d11;
+  --panel: var(--ground);
+  --sb-head: 7rem;
+  --sb-foot: 3.25rem;
+  --sl-sidebar-width: 17rem;
+}
+:root[data-theme="light"] { --frame: #eceef2; --panel: #ffffff; }
+
 .site-title { color: var(--ink); font-size: 1.0625rem; font-weight: 600; gap: 0.5rem; }
 .site-title img { height: 1.1rem; width: auto; }
+.header { border-bottom-color: var(--rule); }
+
 site-search button {
   border: 1px solid var(--rule-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border-radius: 8px;
+  background: var(--panel);
   color: var(--muted);
   box-shadow: none;
 }
@@ -96,61 +112,162 @@ starlight-theme-select select { font-size: 0.8125rem; color: var(--muted); }
 starlight-theme-select select:hover { color: var(--ink); }
 button.sl-menu-button {
   border: 1px solid var(--rule-strong);
-  border-radius: var(--radius);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   box-shadow: none;
 }
 
+@media (min-width: 50rem) {
+  [data-has-sidebar] { background: var(--frame); }
+  [data-has-sidebar] .header {
+    width: var(--sl-sidebar-width);
+    height: var(--sb-head);
+    padding: 1rem 1rem 0.75rem;
+    background: var(--frame);
+    border: 0;
+  }
+  [data-has-sidebar] .header > .header {
+    width: auto; height: auto; padding: 0;
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0.875rem;
+  }
+  [data-has-sidebar] .header .title-wrapper { padding-inline: 0.5rem; }
+  [data-has-sidebar] site-search button { width: 100%; max-width: none; }
+  [data-has-sidebar] .header .right-group {
+    position: fixed; inset-block-end: 0; inset-inline-start: 0;
+    width: var(--sl-sidebar-width); height: var(--sb-foot);
+    padding-inline: 1.25rem;
+    justify-content: space-between;
+    border-top: 1px solid var(--rule);
+    background: var(--frame);
+  }
+  [data-has-sidebar] .header .right-group::after { display: none; }
+  [data-has-sidebar] .sidebar-pane {
+    inset-block: var(--sb-head) var(--sb-foot);
+    background: var(--frame);
+    border: 0;
+  }
+  [data-has-sidebar] .main-frame {
+    padding: 0.5rem 0.5rem 0.5rem var(--sl-sidebar-width);
+  }
+  [data-has-sidebar] .main-frame > div {
+    min-height: calc(100vh - 1rem);
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+  }
+}
+@media (min-width: 50rem) and (max-width: 71.99rem) {
+  /* Mid widths: "On this page" becomes the top strip of the panel. */
+  [data-has-sidebar][data-has-toc] .main-frame { padding-top: calc(0.5rem + var(--sl-mobile-toc-height)); }
+  [data-has-sidebar][data-has-toc] .main-frame > div { border-top: 0; border-radius: 0 0 14px 14px; min-height: calc(100vh - 1rem - var(--sl-mobile-toc-height)); }
+  [data-has-sidebar] mobile-starlight-toc nav {
+    top: 0.5rem;
+    inset-inline: var(--sl-sidebar-width) 0.5rem;
+    width: auto;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 14px 14px 0 0;
+  }
+}
+@media (min-width: 72rem) {
+  /* The table of contents: a fixed, slim column inside the panel. */
+  [data-has-sidebar] .right-sidebar-container { width: 15rem; }
+  [data-has-sidebar][data-has-toc] .main-pane { width: calc(100% - 15rem); }
+  [data-has-sidebar] .right-sidebar {
+    top: 0.5rem; height: calc(100vh - 1rem);
+    padding-top: 0; border: 0;
+  }
+}
+@media (max-width: 49.99rem) {
+  /* Phones: the page is still a panel, with a slim margin. */
+  [data-has-sidebar] { background: var(--frame); }
+  [data-has-sidebar] .header { background: var(--frame); }
+  [data-has-sidebar] .main-frame { padding-inline: 0.375rem; padding-bottom: 0.375rem; }
+  [data-has-sidebar] .main-frame > div {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    min-height: calc(100vh - var(--sl-nav-height) - var(--sl-mobile-toc-height) - 0.5rem);
+  }
+  mobile-starlight-toc nav { background: var(--frame); border-color: var(--rule); }
+}
+
 /* ---------- Sidebar ----------
-   Group names and page links share one left edge; groups are separated
-   by space, not by indent lines. The current page gets the app's left
-   bar and wash. */
-.sidebar-content { padding-block: 1.5rem 2rem; }
-.sidebar-content > ul > li + li { margin-top: 1.25rem; }
-.sidebar-content summary { padding: 0 0 0.375rem 0.75rem; }
-.sidebar-content .large { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+   Group names carry a small icon; links share one left edge and the
+   current page gets a soft filled highlight. */
+.sidebar-content { padding: 0.5rem 1rem 1.5rem; }
+.sidebar-content ul.top-level > li + li { margin-top: 1.25rem; }
+.sidebar-content summary { padding: 0 0.5rem 0.375rem; }
+.sidebar-content .group-label .large {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  font-size: 0.8125rem; font-weight: 600; color: var(--ink);
+}
+.sidebar-content .group-label .large::before {
+  content: ""; width: 1rem; height: 1rem; flex: none;
+  background: var(--muted);
+  mask: var(--icon) center / contain no-repeat;
+}
+/* Start: a play mark. Guides: an open book. Reference: brackets. */
+.sidebar-content ul.top-level > li:nth-child(1) { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M10 8.5v7l5.5-3.5z'/%3E%3C/svg%3E"); }
+.sidebar-content ul.top-level > li:nth-child(2) { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M3 5.5c3-1.3 6-1.3 9 .5 3-1.8 6-1.8 9-.5V19c-3-1.3-6-1.3-9 .5-3-1.8-6-1.8-9-.5z'/%3E%3Cpath d='M12 6v13.5'/%3E%3C/svg%3E"); }
+.sidebar-content ul.top-level > li:nth-child(3) { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 4H6a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2'/%3E%3C/svg%3E"); }
 .sidebar-content ul ul { margin: 0; padding: 0; border: 0; }
 .sidebar-content ul ul li { margin: 0; padding: 0; border: 0; }
 .sidebar-content a {
   display: block;
-  padding: 0.3125rem 0.75rem;
-  font-size: 0.9375rem;
+  padding: 0.375rem 0.5rem 0.375rem 2rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--muted);
-  border-radius: 0 4px 4px 0;
-  border-inline-start: 2px solid transparent;
+  border-radius: 6px;
 }
-.sidebar-content a:hover { color: var(--ink); background: none; }
+.sidebar-content a:hover { color: var(--ink); background: var(--surface); }
 .sidebar-content a[aria-current="page"],
 .sidebar-content a[aria-current="page"]:hover {
   background: var(--accent-wash);
-  border-inline-start-color: var(--accent);
-  color: var(--ink);
+  color: var(--accent);
   font-weight: 500;
 }
 
-/* ---------- On this page ---------- */
-starlight-toc nav { padding-top: 2rem; }
-starlight-toc h2, mobile-starlight-toc .toggle { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
-starlight-toc ul { --depth: 0; }
-starlight-toc a { color: var(--muted); padding-block: 0.25rem; font-size: 0.8125rem; line-height: 1.4; }
+/* ---------- On this page ----------
+   A quiet list on a thin track; the section you are reading lights up
+   its piece of the track. */
+starlight-toc nav { padding: 2.25rem 1.25rem 1.5rem 0.5rem; }
+starlight-toc h2 {
+  display: flex; align-items: center; gap: 0.5rem;
+  font-size: 0.8125rem; font-weight: 500; color: var(--muted);
+  margin-bottom: 0.75rem;
+}
+starlight-toc h2::before {
+  content: ""; width: 0.875rem; height: 0.875rem;
+  background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h10M4 18h13'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+starlight-toc ul { border-inline-start: 1px solid var(--rule); }
+starlight-toc ul ul { border: 0; }
+starlight-toc a {
+  display: block;
+  padding: 0.3125rem 0 0.3125rem calc(0.75rem + var(--depth, 0) * 0.75rem);
+  margin-inline-start: -1px;
+  border-inline-start: 1px solid transparent;
+  font-size: 0.8125rem; line-height: 1.4;
+  color: var(--muted);
+}
 starlight-toc a:hover { color: var(--ink); }
-starlight-toc a[aria-current="true"] { color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
+starlight-toc a[aria-current="true"] { color: var(--accent); border-inline-start-color: var(--accent); box-shadow: none; }
 mobile-starlight-toc .toggle {
-  border-radius: var(--radius);
+  border-radius: 8px;
   border-color: var(--rule-strong);
   background: var(--surface);
+  font-size: 0.8125rem; color: var(--muted);
 }
 
-/* ---------- Page title ----------
-   Title and body are one column: no rule between them, the title just
-   sits a heading's distance above the first paragraph. */
+/* ---------- Page body ---------- */
 .content-panel { padding-block: 0; }
-.content-panel:first-of-type { padding-top: clamp(2rem, 5vw, 3.5rem); }
+.content-panel:first-of-type { padding-top: clamp(2rem, 5vw, 3.25rem); }
 .content-panel:last-of-type { padding-bottom: clamp(2.5rem, 6vw, 4rem); }
-.content-panel + .content-panel { border-top: 0; padding-top: 2rem; }
-h1#_top { font-size: var(--sl-text-h1); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.content-panel + .content-panel { border-top: 0; padding-top: 1.75rem; }
 
 /* ---------- Reading rhythm ---------- */
 .sl-markdown-content { font-size: 1rem; line-height: 1.7; }
@@ -247,3 +364,6 @@ h1#_top { font-size: var(--sl-text-h1); font-weight: 600; letter-spacing: -0.02e
 [data-has-hero] .content-panel:last-of-type { padding-bottom: 0; }
 [data-has-hero] footer { display: none; }
 .sl-link-button, .sl-link-button:hover { text-decoration: none; }
+
+/* Whatever opens a page sits right under the title, code block or not. */
+.sl-markdown-content > :first-child { margin-top: 0; }

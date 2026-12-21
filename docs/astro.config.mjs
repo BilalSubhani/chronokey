@@ -19,7 +19,7 @@ export default defineConfig({
       ],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/BilalSubhani/chronokey" }],
       lastUpdated: false,
-      components: { Hero: "./src/components/Hero.astro" },
+      components: { Hero: "./src/components/Hero.astro", PageTitle: "./src/components/PageTitle.astro" },
       sidebar: [
         { label: "Start", items: ["getting-started", "how-it-works", "supported-versions", "benchmarks"] },
         {
