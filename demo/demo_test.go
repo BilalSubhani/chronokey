@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,5 +73,37 @@ func TestRun(t *testing.T) {
 	orders, _ := c.Do("LLEN", "orders:recent")
 	if orders.Int == 0 {
 		t.Error("no orders after about 3000 actions")
+	}
+}
+
+// TestShopBounded checks the shop's data can't grow without end on a demo
+// that runs for weeks: every key it writes is either one of a fixed set
+// (the catalogue, stock, wishlists and so on) or given an expiry.
+func TestShopBounded(t *testing.T) {
+	s := newShop(1, 50, time.Now)
+	expires := map[string]bool{}
+	written := map[string]bool{}
+	for range 50000 {
+		for _, c := range s.next() {
+			if len(c) < 2 || c[0] == "MULTI" || c[0] == "EXEC" {
+				continue
+			}
+			switch c[0] {
+			case "EXPIRE", "PEXPIRE", "PEXPIREAT":
+				expires[c[1]] = true
+			case "DEL":
+			default:
+				written[c[1]] = true
+			}
+		}
+	}
+	// Families of keys without an expiry whose count is fixed: one per
+	// product, per user (wishlists) or a single key.
+	fixed := []string{"stock:", "product:", "views:", "wishlist:", "bestsellers", "orders:recent", "config:"}
+	for k := range written {
+		if expires[k] || slices.ContainsFunc(fixed, func(p string) bool { return strings.HasPrefix(k, p) }) {
+			continue
+		}
+		t.Errorf("%s is written but never expires", k)
 	}
 }

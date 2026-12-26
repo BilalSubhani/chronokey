@@ -131,6 +131,7 @@ func (s *shop) browse() [][]string {
 		{"HSET", session(u), "user", user(u), "page", page, "last_seen", s.unix()},
 		{"EXPIRE", session(u), "1800"},
 		{"PFADD", "visitors:" + s.day(), user(u)},
+		{"EXPIRE", "visitors:" + s.day(), dayKeyTTL, "NX"},
 	}
 	if page == "/product" {
 		cmds = append(cmds, []string{"INCR", "views:" + p.sku})
@@ -219,14 +220,22 @@ func (s *shop) checkout() [][]string {
 	}
 	cmds = append(cmds,
 		[]string{"HSET", "order:" + id, "user", user(u), "items", itoa(items), "total", cents(total), "status", "paid"},
+		// Orders expire, or a demo that runs for weeks fills its memory.
+		[]string{"EXPIRE", "order:" + id, "86400"},
 		[]string{"LPUSH", "orders:recent", id},
 		[]string{"LTRIM", "orders:recent", "0", "49"},
 		[]string{"INCRBYFLOAT", "revenue:" + s.day(), cents(total)},
+		[]string{"EXPIRE", "revenue:" + s.day(), dayKeyTTL, "NX"},
 		[]string{"DEL", cartKey(u)},
 		[]string{"EXEC"},
 	)
 	return cmds
 }
+
+// dayKeyTTL keeps a week of daily counters. They are set with NX: only the
+// first call on a key takes effect, and Valkey doesn't replicate one that
+// changed nothing, so repeating it adds nothing to the recorded history.
+const dayKeyTTL = "691200"
 
 func (s *shop) restock() [][]string {
 	return [][]string{{"INCRBY", "stock:" + s.product().sku, itoa(20 + s.rng.IntN(40))}}
