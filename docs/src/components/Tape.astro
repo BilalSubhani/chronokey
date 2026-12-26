@@ -1,0 +1,191 @@
+---
+// The landing page's centrepiece: one key's history in miniature. Drag the
+// playhead (or use the arrow keys) and the panel shows what the key held at
+// that moment, with the change that made it. The same story as the CLI
+// example below: a cart that emptied itself at 14:03:22.
+//
+// Rendered at 14:03:00 on the server, so it reads without JavaScript; the
+// script makes the playhead move.
+type Change = { t: string; cmd: string; field?: string; value?: string };
+const changes: Change[] = [
+  { t: "14:01:47.220", cmd: "HSET", field: "kb-75", value: "1" },
+  { t: "14:02:12.508", cmd: "HSET", field: "mic-usb", value: "1" },
+  { t: "14:02:40.031", cmd: "HDEL", field: "mic-usb" },
+  { t: "14:02:58.114", cmd: "HINCRBY", field: "cable-coil", value: "2" },
+  { t: "14:03:21.907", cmd: "HSET", field: "coupon", value: "WINTER" },
+  { t: "14:03:22.031", cmd: "DEL" },
+];
+const ms = (t: string) => {
+  const [h, m, s] = t.split(":");
+  return (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000;
+};
+const start = ms("14:01:30.000");
+const end = ms("14:03:40.000");
+const initial = ms("14:03:00.000");
+const pct = (t: string) => ((ms(t) - start) / (end - start)) * 100;
+---
+<figure class="tape" data-start={start} data-end={end} data-initial={initial} data-changes={JSON.stringify(changes)}>
+  <div class="bar">
+    <span class="key">cart:u8812</span>
+    <span class="type">hash</span>
+    <span class="spacer"></span>
+    <span class="at" data-at>14:03:00.000</span>
+  </div>
+  <div class="value" aria-live="polite">
+    <table>
+      <thead><tr><th>Field</th><th>Value</th></tr></thead>
+      <tbody data-rows>
+        <tr><td>kb-75</td><td>1</td></tr>
+        <tr class="added"><td>cable-coil</td><td>2</td></tr>
+      </tbody>
+    </table>
+    <p class="gone" data-gone hidden>The key doesn’t exist at this moment.</p>
+  </div>
+  <div class="change">
+    <span class="cmd" data-cmd>HINCRBY</span>
+    <span data-what>cable-coil by 2, at 14:02:58.114</span>
+    <span class="count" data-count>Change 4 of 6</span>
+  </div>
+  <div class="track">
+    <div class="ticks" aria-hidden="true">
+      {changes.map((c) => <span class:list={["tick", { del: c.cmd === "DEL" }]} style={`left:${pct(c.t)}%`} />)}
+    </div>
+    <input
+      type="range" min={start} max={end} step="1" value={initial} data-range
+      aria-label="Moment in the key's history" aria-valuetext="14:03:00.000, after change 4 of 6"
+    />
+  </div>
+  <div class="scale" aria-hidden="true"><span>14:01:30</span><span>14:02:30</span><span>14:03:40</span></div>
+  <figcaption class="sr-only">A key's history: drag the playhead to see its value at each moment.</figcaption>
+</figure>
+
+<script>
+  type Change = { t: string; cmd: string; field?: string; value?: string };
+  const ms = (t: string) => {
+    const [h, m, s] = t.split(":");
+    return (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000;
+  };
+  const clock = (v: number) => {
+    const h = Math.floor(v / 3600000), m = Math.floor(v / 60000) % 60, s = (v % 60000) / 1000;
+    return `${h}:${String(m).padStart(2, "0")}:${s.toFixed(3).padStart(6, "0")}`;
+  };
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  for (const el of document.querySelectorAll<HTMLElement>(".tape")) {
+    const changes: Change[] = JSON.parse(el.dataset.changes!);
+    const range = el.querySelector<HTMLInputElement>("[data-range]")!;
+    const q = (s: string) => el.querySelector<HTMLElement>(s)!;
+
+    const render = (v: number) => {
+      const n = changes.filter((c) => ms(c.t) <= v).length; // changes applied
+      const value = new Map<string, string>();
+      let gone = n === 0;
+      for (const c of changes.slice(0, n)) {
+        if (c.cmd === "DEL") { value.clear(); gone = true; continue; }
+        gone = false;
+        if (c.cmd === "HDEL") value.delete(c.field!);
+        else if (c.cmd === "HINCRBY") value.set(c.field!, String(Number(value.get(c.field!) ?? 0) + Number(c.value)));
+        else value.set(c.field!, c.value!);
+      }
+      const last = changes[n - 1];
+      q("[data-rows]").innerHTML = [...value]
+        .map(([f, val]) => `<tr${last && last.field === f && last.cmd !== "HDEL" ? ' class="added"' : ""}><td>${esc(f)}</td><td>${esc(val)}</td></tr>`)
+        .join("") + (last?.cmd === "HDEL" ? `<tr class="removed"><td>${esc(last.field!)}</td><td></td></tr>` : "");
+      q("table").hidden = gone;
+      q("[data-gone]").hidden = !gone;
+      q("[data-at]").textContent = clock(v);
+      q("[data-cmd]").textContent = last ? last.cmd : "—";
+      q("[data-what]").textContent = !last
+        ? "No change recorded yet"
+        : last.cmd === "DEL" ? `the whole key, at ${last.t}`
+        : last.cmd === "HDEL" ? `${last.field}, at ${last.t}`
+        : last.cmd === "HINCRBY" ? `${last.field} by ${last.value}, at ${last.t}`
+        : `${last.field} to ${last.value}, at ${last.t}`;
+      q("[data-count]").textContent = n ? `Change ${n} of ${changes.length}` : `Before change 1`;
+      range.setAttribute("aria-valuetext", `${clock(v)}, ${n ? `after change ${n} of ${changes.length}` : "before the first change"}`);
+      el.style.setProperty("--p", `${((v - Number(range.min)) / (Number(range.max) - Number(range.min))) * 100}%`);
+    };
+
+    range.addEventListener("input", () => render(Number(range.value)));
+    // Arrow keys jump between changes, not milliseconds.
+    range.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      const v = Number(range.value), fwd = e.key === "ArrowRight" || e.key === "ArrowUp";
+      const times = changes.map((c) => ms(c.t));
+      const next = fwd ? times.find((t) => t > v) : [...times].reverse().find((t) => t < v);
+      if (next !== undefined) { range.value = String(next); render(next); }
+    });
+
+    // One sweep on load, from the start to 14:03:00: the question in the
+    // headline, answered. Skipped when the reader prefers less motion.
+    const target = Number(el.dataset.initial);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { render(target); continue; }
+    const from = Number(range.min), t0 = performance.now(), dur = 1600;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      const v = Math.round(from + (target - from) * e);
+      range.value = String(v); render(v);
+      if (k < 1 && document.activeElement !== range) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+</script>
+
+<style>
+  .tape {
+    --p: 69.23%;
+    margin: 0;
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 1px 0 var(--rule), 0 24px 60px -28px rgb(0 0 0 / 0.45);
+    overflow: hidden;
+    font-size: 0.875rem;
+  }
+  .bar { display: flex; align-items: center; gap: 0.625rem; padding: 0.875rem 1.125rem; border-bottom: 1px solid var(--rule); }
+  .key { font-family: var(--sl-font-mono); font-weight: 500; color: var(--ink); }
+  .type { padding: 0.0625rem 0.375rem; border: 1px solid var(--rule-strong); border-radius: 4px; font-family: var(--sl-font-mono); font-size: 0.75rem; color: var(--muted); }
+  .spacer { flex: 1; }
+  .at { font-family: var(--sl-font-mono); font-variant-numeric: tabular-nums; color: var(--accent); }
+  .value { min-height: 9.5rem; padding: 0.75rem 1.125rem 0.25rem; }
+  /* Rows are redrawn by the script, so these rules can't be scoped. */
+  :global(.tape table) { width: 100%; border-collapse: collapse; font-family: var(--sl-font-mono); font-size: 0.8125rem; }
+  :global(.tape th) { text-align: left; font-family: var(--sl-font-system); font-weight: 500; font-size: 0.75rem; color: var(--muted); padding: 0 0 0.375rem; }
+  :global(.tape td) { padding: 0.4375rem 0; border-top: 1px solid var(--rule); color: var(--ink); }
+  :global(.tape td + td), :global(.tape th + th) { width: 30%; }
+  :global(.tape tr.added td) { color: var(--added); }
+  :global(.tape tr.added td:first-child)::before { content: "+ "; }
+  :global(.tape tr.removed td) { color: var(--muted); text-decoration: line-through; }
+  :global(.tape tr.removed td:first-child)::before { content: "− "; }
+  .gone { margin: 1.5rem 0 0; color: var(--muted); }
+  .change { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; padding: 0.75rem 1.125rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.8125rem; }
+  .cmd { padding: 0.125rem 0.4375rem; border-radius: 4px; background: var(--accent-wash); color: var(--accent); font-family: var(--sl-font-mono); font-size: 0.75rem; font-weight: 500; }
+  .count { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+  .track { position: relative; height: 3.25rem; margin: 0 1.125rem; border-radius: 8px; background: var(--sunk); border: 1px solid var(--rule); }
+  .track::before {
+    /* The past, behind the playhead. */
+    content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p);
+    border-radius: 8px 0 0 8px; background: var(--accent-wash);
+  }
+  .ticks { position: absolute; inset: 0.75rem 1px; }
+  .tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); opacity: 0.75; }
+  .tick.del { background: var(--accent); opacity: 1; }
+  input[type="range"] {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+    appearance: none; background: transparent; cursor: ew-resize;
+  }
+  input[type="range"]::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+  input[type="range"]::-moz-range-track { height: 100%; background: transparent; }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none; width: 2px; height: calc(3.25rem + 0.5rem); margin-top: -0.25rem;
+    background: var(--accent); border-radius: 1px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 2px; height: 3.75rem; border: 0; border-radius: 1px;
+    background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+  .scale { display: flex; justify-content: space-between; padding: 0.5rem 1.125rem 0.875rem; font-family: var(--sl-font-mono); font-size: 0.6875rem; color: var(--muted); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>

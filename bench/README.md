@@ -3,6 +3,7 @@
 | Script | Measures |
 |---|---|
 | `overhead.sh [requests] [runs]` | What recording costs the primary: valkey-benchmark alone, with a plain replica, with Chronokey |
+| `primary-cost.sh [seconds] [rates...]` | The primary's CPU, memory and replica buffer under steady shop traffic, alone, with a plain replica and with Chronokey, plus write-to-history lag |
 | `timing/` | Write-to-visible latency, value-at-a-moment latency, read latency |
 | `load/visitors.js` | Many people browsing the UI at once (k6) |
 | `smoke.sh <url>` | Every endpoint answers (after a deploy) |

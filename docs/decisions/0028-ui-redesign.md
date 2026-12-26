@@ -143,3 +143,16 @@ The theme toggle stores Starlight's own `starlight-theme` value, so it agrees wi
 Rejected:
 - **Using Fumadocs itself.** Bilal asked for its look and feel, not its code, and it would mean moving the site from Astro to a React framework.
 - **More CSS on Starlight's own sidebar and header.** Their markup sets the limits: no per-page icons, and no toolbar in the panel.
+
+## Addendum 8: the landing page, benchmarks and facts
+
+The hero now pairs the question with a working miniature of the product instead of a screenshot. It is a tape (`Tape.astro`): one hash key's six changes on a timeline, the cart that empties itself in the CLI example. Dragging the playhead, or stepping change by change with the arrow keys, shows the key's value at that moment and the change that made it. It is rendered at 14:03:00 on the server, so it reads without JavaScript. On load the playhead sweeps once to that moment, answering the headline, except under `prefers-reduced-motion`. The real screenshot moves to the next section.
+
+The page now answers what Bilal's reviewer asked for:
+- **Benchmarks:** a numbers section with throughput against a plain replica, primary CPU, primary memory and write-to-history lag. The CPU, memory and lag figures come from a new script, `bench/primary-cost.sh`: steady shop traffic, the primary's own counters, alone, with a plain replica, and with Chronokey. Results are in `bench/results/2026-12-26-primary-cost.md` and on the Benchmarks page.
+- **Facts:** an "At a glance" list of license, version (pre-release, no tag yet), supported versions and what is not supported yet (cluster mode, Redis 7.4+, Valkey 9). Chips in the hero repeat the short form.
+- **Canonical URL:** the site default was `chronokey.example`, and the Docker build never set `DOCS_SITE`, so every page told search engines to index a dead domain. The default is now `https://chronokey.dev`.
+
+Rejected:
+- **A decorative illustration in the hero** (Fumadocs draws a device). An illustration of our own product does the same job and also shows what the product does.
+- **Autoplaying the tape on a loop.** One sweep answers the question. A loop keeps moving while you read.
