@@ -10,6 +10,14 @@ test("a wrong token is refused", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("doesn't match");
 });
 
+test("with no key open, the busiest keys are a click away", async ({ page }) => {
+  await login(page);
+  const busiest = page.getByRole("list", { name: "Busiest in the last hour" });
+  await expect(busiest.getByRole("link").first()).toBeVisible();
+  await busiest.getByRole("link").first().click();
+  await expect(page.getByRole("slider", { name: "Change" })).toBeVisible();
+});
+
 test("scrub a hash through its changes", async ({ page }) => {
   await login(page);
   await page.getByLabel("Find keys").fill("session:*");
