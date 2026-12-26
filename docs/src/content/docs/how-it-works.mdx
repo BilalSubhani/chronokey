@@ -3,6 +3,8 @@ title: How it works
 description: A fake replica, a shadow that computes values, checkpoints, and a scratch that rebuilds the past.
 ---
 
+import Card from "../../components/Card.astro";
+import Cards from "../../components/Cards.astro";
 import FlowDiagram from "../../components/FlowDiagram.astro";
 
 <FlowDiagram />
@@ -47,3 +49,14 @@ import mode, so replayed keys don't expire on their own halfway through.
 [Restore](/guides/restore/) previews what would change, then writes the
 rebuilt `DUMP`s to the primary in one transaction, only if no key changed
 since the preview.
+
+## Read next
+
+<Cards>
+  <Card href="/supported-versions/" icon="versions" title="Supported versions">
+    Which Redis and Valkey versions Chronokey records, and the known limits.
+  </Card>
+  <Card href="/benchmarks/" icon="gauge" title="Benchmarks">
+    What recording costs the primary, and how fast Chronokey answers.
+  </Card>
+</Cards>
