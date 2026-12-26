@@ -104,3 +104,27 @@ Rejected: switching to Fumadocs. It is a React framework, so the docs site would
 Rejected:
 - **Mock-ups or illustrations of the UI.** They drift from the real app and look like marketing.
 - **One screenshot for both themes.** A dark screenshot on a light page looks pasted in.
+
+## Addendum 5: the logo
+
+Bilal supplied the logo: a rewind arc around a key. It is used as given, with four fixes:
+- **Namespace.** The SVG's `xmlns` was `http://w3.org`. Browsers only render an SVG file as an image when it is `http://www.w3.org/2000/svg`.
+- **Colour.** It was drawn in `currentColor`, which is black in a favicon and in an `<img>`. The file now sets the brand pink itself, and a lighter pink under `prefers-color-scheme: dark`, in an embedded `<style>`.
+- **Margin.** The viewBox is trimmed from 0–100 to 8–96, so the mark fills a 16 px tab icon. The drawing itself is unchanged.
+- **In the app** the mark is a CSS mask of the same shape filled with `--accent`, so it follows the app's theme toggle.
+
+Rejected:
+- **Inline SVG in React.** It would be a second copy of the shape to keep in sync.
+- **Keeping `currentColor`.** It only works inline, never as a favicon.
+
+One consequence: the docs logo is an `<img>`, so it follows the OS theme, not the site's toggle. Both pinks read on both backgrounds.
+
+## Addendum 6: docs search
+
+The search dialog was broken on desktop: the rule styling the search trigger (`site-search button`) also matched Pagefind's clear button, which grew to the input's full width. The rules now target `button[data-open-modal]` only.
+
+The dialog also follows Fumadocs' pattern: one borderless input row over a flat list. Pages get a page icon and their sections a `#`. Excerpts are clamped to two lines, and the selected row gets the accent wash. Only the results scroll, so the input stays in place. On keyboards, Up and Down move through results (`public/search-keys.js`, 20 lines), and a footer lists the keys.
+
+Rejected:
+- **Replacing Pagefind** (Algolia, or a custom index). The site has 12 pages, so a hosted service adds a dependency and an account for nothing, and Pagefind's results are already good.
+- **Overriding Starlight's `Search` component.** Bilal asked for Fumadocs' look and feel, not its code. CSS plus a small key handler gets there without forking the component, so Starlight upgrades still apply.
