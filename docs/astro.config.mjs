@@ -20,6 +20,8 @@ export default defineConfig({
       ],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/BilalSubhani/chronokey" }],
       lastUpdated: false,
+      // Arrow keys in the search dialog.
+      head: [{ tag: "script", attrs: { src: "/search-keys.js", defer: true } }],
       components: { Hero: "./src/components/Hero.astro", PageTitle: "./src/components/PageTitle.astro" },
       sidebar: [
         { label: "Start", items: ["getting-started", "how-it-works", "supported-versions", "benchmarks"] },
