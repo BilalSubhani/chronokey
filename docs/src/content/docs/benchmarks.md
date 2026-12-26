@@ -54,3 +54,32 @@ an earlier run in fixed order agreed.
 A first run through Docker's port proxy showed 3-7%: the proxy, not the
 primary, was the bottleneck. The benchmark now runs the primary on host
 networking.
+
+## CPU, memory and lag under steady traffic
+
+The demo shop writing at a fixed rate for 60 seconds, the primary measured
+by its own counters: alone, with a plain Valkey replica, and with
+Chronokey (`bench/primary-cost.sh`). CPU is the primary's own time, as a
+share of one core.
+
+| Commands/s | Primary | CPU | Memory | Replica buffer (max) |
+|---:|---|---:|---:|---:|
+| 1,000 | alone | 3.3% | 10.1 MB | 0 KB |
+| 1,000 | + plain replica | 3.6% | 11.9 MB | 52 KB |
+| 1,000 | + Chronokey | 3.4% | 12.0 MB | 52 KB |
+| 5,000 | alone | 5.7% | 12.5 MB | 0 KB |
+| 5,000 | + plain replica | 6.4% | 12.5 MB | 52 KB |
+| 5,000 | + Chronokey | 5.8% | 12.5 MB | 52 KB |
+
+To the primary, Chronokey costs what any replica costs: the CPU to send the
+stream and a small output buffer. Both stay within run-to-run noise of a
+plain replica. This run shared 2 vCPU with everything else, so read the
+CPU as a comparison between setups, not as a limit.
+
+The lag a user sees, from a write on the primary to it being in history
+(measured under the same load):
+
+| Commands/s | p50 | p95 | p99 |
+|---:|---:|---:|---:|
+| 1,000 | 4.5 ms | 11.1 ms | 21.2 ms |
+| 5,000 | 5.2 ms | 11.8 ms | 50.3 ms |

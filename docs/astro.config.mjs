@@ -5,7 +5,9 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 
 export default defineConfig({
-  site: process.env.DOCS_SITE || "https://chronokey.example",
+  // The canonical URL in every page and the sitemap. DOCS_SITE overrides it
+  // (for a preview on another host).
+  site: process.env.DOCS_SITE || "https://chronokey.dev",
   integrations: [
     starlight({
       title: "Chronokey",
