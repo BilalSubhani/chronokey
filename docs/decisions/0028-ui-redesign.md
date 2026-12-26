@@ -128,3 +128,18 @@ The dialog also follows Fumadocs' pattern: one borderless input row over a flat 
 Rejected:
 - **Replacing Pagefind** (Algolia, or a custom index). The site has 12 pages, so a hosted service adds a dependency and an account for nothing, and Pagefind's results are already good.
 - **Overriding Starlight's `Search` component.** Bilal asked for Fumadocs' look and feel, not its code. CSS plus a small key handler gets there without forking the component, so Starlight upgrades still apply.
+
+## Addendum 7: docs structure
+
+Restyling alone kept us far from the Fumadocs reference: its feel comes from structure and components. Without copying its code, the docs now take its shape. Three Starlight components are replaced:
+- **Sidebar** (`Sidebar.astro`): a small label per group and one row per page, each with its own icon. There is no collapsing, because with eleven pages every page can stay in view.
+- **Header** (`Header.astro`): logo and search still head the sidebar. The rest of the header becomes a toolbar pinned along the top of the page panel: a breadcrumb, then Live demo, GitHub and a light/dark/system toggle. These replace the old sidebar footer.
+- **PageTitle**: the title, the description and two actions: "Copy Markdown" (the page source without MDX imports or components) and "Open on GitHub".
+
+Pages also use components now: icon cards (`Card`, `Cards`) for "Next" and "Read next", and Starlight's `<Steps>` for numbered procedures. Callouts, steps and previous/next are restyled as rounded cards. The title is 1.875rem, and running text uses a softer `--body` colour, so headings and code lead.
+
+The theme toggle stores Starlight's own `starlight-theme` value, so it agrees with the select in the phone menu.
+
+Rejected:
+- **Using Fumadocs itself.** Bilal asked for its look and feel, not its code, and it would mean moving the site from Astro to a React framework.
+- **More CSS on Starlight's own sidebar and header.** Their markup sets the limits: no per-page icons, and no toolbar in the panel.

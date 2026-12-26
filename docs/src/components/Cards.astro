@@ -1,0 +1,8 @@
+---
+// A grid of <Card>s: two columns where there is room, one on phones.
+---
+<div class="cards"><slot /></div>
+<style>
+  .cards { display: grid; gap: 0.75rem; }
+  @media (min-width: 36rem) { .cards { grid-template-columns: 1fr 1fr; } }
+</style>

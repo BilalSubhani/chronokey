@@ -3,6 +3,9 @@ title: Getting started
 description: Run Chronokey with Docker in two minutes, then point it at your own primary.
 ---
 
+import { Steps } from "@astrojs/starlight/components";
+import Card from "../../components/Card.astro";
+import Cards from "../../components/Cards.astro";
 import ThemeImage from "../../components/ThemeImage.astro";
 import keyDark from "../../assets/screens/key-dark.png";
 import keyLight from "../../assets/screens/key-light.png";
@@ -30,6 +33,8 @@ view, then open a `cart:` key and drag along its timeline.
 
 ## Record your own primary
 
+<Steps>
+
 1. Create a replication user on the primary. It can replicate and read
    command metadata, nothing else:
 
@@ -53,6 +58,8 @@ view, then open a `cart:` key and drag along its timeline.
    ```sh
    docker compose -f deploy/compose.yaml up -d
    ```
+
+</Steps>
 
 History starts from the first change after Chronokey has synced; keys
 that don't change afterwards have no history yet.
@@ -81,6 +88,17 @@ chronokey serve -primary 10.0.0.5:6379 -shadow 127.0.0.1:6380 -scratch 127.0.0.1
 
 ## Next
 
-- Pick which keys get history: [Choosing what to record](/guides/choosing-what-to-record/).
-- Reach the UI from another machine: [Behind a reverse proxy](/guides/reverse-proxy/).
-- Put keys back: [Restore](/guides/restore/).
+<Cards>
+  <Card href="/guides/choosing-what-to-record/" icon="filter" title="Choosing what to record">
+    Pick which keys get history, how long it is kept and how large a value can be.
+  </Card>
+  <Card href="/guides/reverse-proxy/" icon="proxy" title="Behind a reverse proxy">
+    Reach the UI from another machine over HTTPS, with Caddy or Nginx.
+  </Card>
+  <Card href="/guides/restore/" icon="restore" title="Restore">
+    Put keys on the primary back to an earlier moment, with a preview first.
+  </Card>
+  <Card href="/how-it-works/" icon="flow" title="How it works">
+    A fake replica, a shadow Valkey, checkpoints, and a scratch that rebuilds the past.
+  </Card>
+</Cards>

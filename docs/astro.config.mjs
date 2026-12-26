@@ -22,7 +22,12 @@ export default defineConfig({
       lastUpdated: false,
       // Arrow keys in the search dialog.
       head: [{ tag: "script", attrs: { src: "/search-keys.js", defer: true } }],
-      components: { Hero: "./src/components/Hero.astro", PageTitle: "./src/components/PageTitle.astro" },
+      components: {
+        Header: "./src/components/Header.astro",
+        Hero: "./src/components/Hero.astro",
+        PageTitle: "./src/components/PageTitle.astro",
+        Sidebar: "./src/components/Sidebar.astro",
+      },
       sidebar: [
         { label: "Start", items: ["getting-started", "how-it-works", "supported-versions", "benchmarks"] },
         {
