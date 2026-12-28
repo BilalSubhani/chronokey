@@ -4,11 +4,14 @@ name: chronokey-dev
 
 services:
   # The primary Chronokey replicates from. Chronokey logs in as the
-  # "chronokey" user, which may only run the commands a replica needs.
+  # "chronokey" user, which may only run the commands a replica needs
+  # plus COMMAND INFO.
   primary:
-    image: valkey/valkey:8.1
+    # CI runs the tests against other versions: CHRONOKEY_PRIMARY_IMAGE
+    # (e.g. redis:7.4) and CHRONOKEY_PRIMARY_SERVER (redis-server).
+    image: ${CHRONOKEY_PRIMARY_IMAGE:-valkey/valkey:8.1}
     command:
-      - valkey-server
+      - ${CHRONOKEY_PRIMARY_SERVER:-valkey-server}
       - --save
       - ""
       - --appendonly
@@ -20,24 +23,57 @@ services:
       - +psync
       - +replconf
       - +ping
+      # Read-only command metadata: key specs tell Chronokey which
+      # arguments of each command are keys.
+      - +command|info
+      # Restore (serve -restore) logs in as a separate user that can only
+      # read and replace values. Narrow "~*" to limit which keys it may
+      # touch, or remove the user to turn restore off.
+      - --user
+      - chronokey-restore
+      - "on"
+      - ">${CHRONOKEY_RESTORE_PASSWORD:?set CHRONOKEY_RESTORE_PASSWORD in dev/.env}"
+      - "~*"
+      - +select
+      - +dump
+      - +pexpiretime
+      - +watch
+      - +unwatch
+      - +multi
+      - +exec
+      - +restore
+      - +del
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ["CMD-SHELL", "valkey-cli ping || redis-cli ping"]
       interval: 2s
       timeout: 2s
       retries: 10
 
-  # The shadow. Later, Chronokey makes it a replica of itself (REPLICAOF)
-  # and forwards the primary's stream to it.
+  # The shadow. Chronokey makes it a replica of itself (REPLICAOF) and
+  # forwards the primary's stream to it. It uses the host network so it can
+  # reach Chronokey's listener on 127.0.0.1; it binds to 127.0.0.1 only.
   shadow:
     image: valkey/valkey:8.1
-    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    network_mode: host
+    command: ["valkey-server", "--bind", "127.0.0.1", "--port", "6380",
+              "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-p", "6380", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  # The scratch. Chronokey rebuilds past values here: RESTORE a checkpoint,
+  # replay later commands, read the result. import-mode stops it from
+  # expiring keys by itself, so replaying a past expiry time doesn't delete
+  # a key that was still alive at that moment.
+  scratch:
+    image: valkey/valkey:8.1
+    command: ["valkey-server", "--import-mode", "yes", "--save", "", "--appendonly", "no"]
     ports:
-      - "127.0.0.1:6380:6379"
-    extra_hosts:
-      # Lets the shadow reach Chronokey running on the host.
-      - "host.docker.internal:host-gateway"
+      - "127.0.0.1:6381:6379"
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 2s

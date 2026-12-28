@@ -1,0 +1,104 @@
+---
+title: Getting started
+description: Run Chronokey with Docker in two minutes, then point it at your own primary.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+import Card from "../../components/Card.astro";
+import Cards from "../../components/Cards.astro";
+import ThemeImage from "../../components/ThemeImage.astro";
+import keyDark from "../../assets/screens/key-dark.png";
+import keyLight from "../../assets/screens/key-light.png";
+
+## Try it with demo data
+
+This starts Chronokey, a throwaway primary and a fake shop writing about
+300 changes a second to it:
+
+```sh
+git clone https://github.com/BilalSubhani/chronokey.git && cd chronokey
+docker compose -f deploy/compose.yaml -f deploy/try.yaml up -d
+docker compose -f deploy/compose.yaml exec chronokey chronokey token
+```
+
+Open [http://127.0.0.1:7379](http://127.0.0.1:7379) and log in with the token. Try the **Live**
+view, then open a `cart:` key and drag along its timeline.
+
+<ThemeImage
+  dark={keyDark}
+  light={keyLight}
+  alt="A cart key in Chronokey, stopped at an HINCRBY on its timeline, with the field it added highlighted."
+  caption="A key at one moment: its timeline, the change at the playhead and the value it left behind."
+/>
+
+## Record your own primary
+
+<Steps>
+
+1. Create a replication user on the primary. It can replicate and read
+   command metadata, nothing else:
+
+   ```
+   ACL SETUSER chronokey on >PASSWORD +psync +replconf +ping +command|info
+   ```
+
+2. Configure Chronokey:
+
+   ```sh
+   cp deploy/.env.example deploy/.env
+   ```
+
+   Set `CHRONOKEY_PRIMARY` (as the container sees it),
+   `CHRONOKEY_REPL_PASSWORD`, and how long to keep history
+   (`CHRONOKEY_RETAIN`, 7 days by default). Every setting is listed in
+   [Configuration](/reference/configuration/).
+
+3. Start it:
+
+   ```sh
+   docker compose -f deploy/compose.yaml up -d
+   ```
+
+</Steps>
+
+History starts from the first change after Chronokey has synced; keys
+that don't change afterwards have no history yet.
+
+:::caution[Memory]
+The shadow holds a full copy of the primary's data. Give the host about as
+much memory as the primary uses, plus a little for the scratch.
+:::
+
+## Without Docker
+
+Build the binary (Go 1.27 and pnpm):
+
+```sh
+(cd web && pnpm install && pnpm build)
+go build -o chronokey ./cmd/chronokey
+```
+
+Then run two dedicated Valkey instances next to it, a **shadow** (any
+Valkey 8.1+) and a **scratch** (Valkey 8.1+ with `--import-mode yes`), and:
+
+```sh
+export CHRONOKEY_REPL_PASSWORD=...
+chronokey serve -primary 10.0.0.5:6379 -shadow 127.0.0.1:6380 -scratch 127.0.0.1:6381
+```
+
+## Next
+
+<Cards>
+  <Card href="/guides/choosing-what-to-record/" icon="filter" title="Choosing what to record">
+    Pick which keys get history, how long it is kept and how large a value can be.
+  </Card>
+  <Card href="/guides/reverse-proxy/" icon="proxy" title="Behind a reverse proxy">
+    Reach the UI from another machine over HTTPS, with Caddy or Nginx.
+  </Card>
+  <Card href="/guides/restore/" icon="restore" title="Restore">
+    Put keys on the primary back to an earlier moment, with a preview first.
+  </Card>
+  <Card href="/how-it-works/" icon="flow" title="How it works">
+    A fake replica, a shadow Valkey, checkpoints, and a scratch that rebuilds the past.
+  </Card>
+</Cards>

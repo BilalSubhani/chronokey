@@ -1,0 +1,71 @@
+---
+// How Chronokey works, as one drawing: the stream comes down the left
+// column from the primary to the reader, and the shadow beside Chronokey
+// supplies checkpoints. Drawn in the page's colours, so it follows the
+// light and dark themes, and read as a list by screen readers.
+const W = 560;
+const box = { w: 250, h: 64 };
+const col1 = 20;
+const col2 = 395;
+const rows = [20, 140, 260, 380, 500];
+const left = [
+  ["Your primary", "Redis or Valkey"],
+  ["Chronokey", "joins as a replica"],
+  ["History store", "every change and checkpoints"],
+  ["Scratch Valkey", "a checkpoint plus replayed changes"],
+  ["UI, API and CLI", "the value at any moment"],
+];
+const between = ["replication stream", "each change", "“value at 14:03?”", "the rebuilt value"];
+const cx = col1 + box.w / 2;
+---
+
+<figure class="flow not-content">
+  <svg viewBox={`0 0 ${W} 590`} role="img" aria-labelledby="flow-title flow-desc">
+    <title id="flow-title">How Chronokey works</title>
+    <desc id="flow-desc">
+      Your primary sends its replication stream to Chronokey, which joins as a replica. Chronokey forwards the
+      same stream to a shadow Valkey that computes every value, and stores each change in the history store. The
+      shadow supplies checkpoints to the history store. To answer "value at 14:03?", a scratch Valkey restores a
+      checkpoint and replays the changes, and the rebuilt value goes to the UI, API and CLI.
+    </desc>
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 1 9 5 0 9z" class="head" />
+      </marker>
+    </defs>
+
+    {left.map(([t, s], i) => (
+      <g>
+        <rect x={col1} y={rows[i]} width={box.w} height={box.h} rx="10" class:list={["box", { key: i === 1 }]} />
+        <text x={col1 + 18} y={rows[i] + 28} class="t">{t}</text>
+        <text x={col1 + 18} y={rows[i] + 48} class="s">{s}</text>
+      </g>
+    ))}
+    {between.map((label, i) => (
+      <g>
+        <line x1={cx} y1={rows[i] + box.h} x2={cx} y2={rows[i + 1] - 2} class="line" marker-end="url(#arrow)" />
+        <text x={cx + 12} y={(rows[i] + box.h + rows[i + 1]) / 2 + 5} class="l">{label}</text>
+      </g>
+    ))}
+
+    <rect x={col2} y={rows[1]} width="150" height={box.h} rx="10" class="box" />
+    <text x={col2 + 16} y={rows[1] + 28} class="t">Shadow Valkey</text>
+    <text x={col2 + 16} y={rows[1] + 48} class="s">computes values</text>
+    <line x1={col1 + box.w} y1={rows[1] + 32} x2={col2 - 2} y2={rows[1] + 32} class="line" marker-end="url(#arrow)" />
+    <text x={(col1 + box.w + col2) / 2} y={rows[1] + 22} class="l" text-anchor="middle">same stream</text>
+    <path d={`M${col2 + 75} ${rows[1] + box.h} V${rows[2] + 32} H${col1 + box.w + 2}`} class="line" marker-end="url(#arrow)" />
+    <text x={col2 + 63} y={rows[2] - 8} class="l" text-anchor="end">checkpoints</text>
+  </svg>
+</figure>
+
+<style>
+  .flow { margin: 0; padding: 1.5rem; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  svg { display: block; width: 100%; max-width: 34rem; height: auto; margin-inline: auto; }
+  .box { fill: var(--panel, var(--ground)); stroke: var(--rule-strong); stroke-width: 1.25; }
+  .box.key { stroke: var(--accent); stroke-width: 1.75; }
+  .t { fill: var(--ink); font: 600 16px var(--sl-font); }
+  .s { fill: var(--muted); font: 400 13.5px var(--sl-font); }
+  .l { fill: var(--muted); font: 400 13px var(--sl-font-mono); }
+  .line { stroke: var(--muted); stroke-width: 1.25; fill: none; }
+  .head { fill: var(--muted); }
+</style>

@@ -8,6 +8,7 @@ coverage.*
 
 # Local data (Pebble stores, SQLite, RDB/AOF files)
 /data/
+chronokey-data/
 *.db
 *.rdb
 *.aof
@@ -29,3 +30,8 @@ node_modules/
 .idea/
 .vscode/
 .DS_Store
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/web/test-results/
+*.tsbuildinfo

@@ -1,0 +1,63 @@
+# Deploys a released version to the live demo, then smoke-tests it.
+# Runs after a release (when the DEPLOY_ENABLED variable is "true") or by
+# hand from the Actions tab.
+#
+# Needs, in the "demo" environment:
+#   secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+#   variable DEMO_URL (https://...)
+# On the server, the deploy key is restricted in authorized_keys to one
+# forced command (the deploy script from the infra repo), so this key can
+# do nothing but deploy a version.
+name: Deploy demo
+
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to deploy (vX.Y.Z or latest)
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: demo
+    steps:
+      - name: Check the version
+        env: { VERSION: "${{ inputs.version }}" }
+        run: |
+          [[ "$VERSION" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|latest)$ ]] || { echo "bad version: $VERSION"; exit 1; }
+      - name: Deploy over SSH
+        env:
+          VERSION: ${{ inputs.version }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The forced command on the server reads the version from here.
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" "${VERSION#v}"
+          rm -f ~/.ssh/deploy
+      - name: Smoke test
+        env: { DEMO_URL: "${{ vars.DEMO_URL }}" }
+        run: |
+          for i in $(seq 30); do
+            if curl -fsS "$DEMO_URL/api/health"; then echo; break; fi
+            [ "$i" = 30 ] && { echo "demo not healthy after 5 minutes"; exit 1; }
+            sleep 10
+          done
+          curl -fsS "$DEMO_URL/api/session" | grep -q '"public": true'
+          curl -fsS "$DEMO_URL/" | grep -q '<div id="root">'

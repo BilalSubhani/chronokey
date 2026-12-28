@@ -1,0 +1,87 @@
+---
+// The top of a docs page: title, the one-line description, and two
+// actions: copy the page as Markdown (for pasting into notes, issues or a
+// chat), or open its source on GitHub.
+import Icon from "./Icon.astro";
+
+const PAGE_TITLE_ID = "_top"; // Starlight's skip-link target
+const { entry } = Astro.locals.starlightRoute;
+const { title, description } = entry.data;
+// The page as plain Markdown: MDX imports and components taken out.
+const markdown = `# ${title}\n\n${description ? description + "\n\n" : ""}${(entry.body ?? "")
+  .replace(/^import .*$/gm, "")
+  .replace(/<[A-Z][\s\S]*?\/>/g, "")
+  .replace(/\n{3,}/g, "\n\n")
+  .trim()}\n`;
+const source = entry.filePath ? `https://github.com/BilalSubhani/chronokey/blob/main/docs/${entry.filePath}` : undefined;
+---
+<div class="page-head">
+  <h1 id={PAGE_TITLE_ID}>{title}</h1>
+  {description && <p class="page-lede">{description}</p>}
+  <div class="page-actions print:hidden">
+    <ck-copy-page>
+      <button type="button" class="action">
+        <span class="when-idle"><Icon name="copy" size={14} /></span>
+        <span class="when-done"><Icon name="check" size={14} /></span>
+        <span class="label">Copy Markdown</span>
+      </button>
+      <template set:html={markdown.replace(/&/g, "&amp;").replace(/</g, "&lt;")} />
+    </ck-copy-page>
+    {source && (
+      <a class="action" href={source}>
+        <Icon name="github" size={14} />Open on GitHub
+      </a>
+    )}
+  </div>
+</div>
+
+<script>
+  class CopyPage extends HTMLElement {
+    connectedCallback() {
+      const button = this.querySelector("button")!;
+      const label = button.querySelector(".label")!;
+      button.addEventListener("click", async () => {
+        const text = this.querySelector("template")!.innerHTML
+          .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+        await navigator.clipboard.writeText(text);
+        button.dataset.done = "";
+        label.textContent = "Copied";
+        setTimeout(() => { delete button.dataset.done; label.textContent = "Copy Markdown"; }, 1600);
+      });
+    }
+  }
+  customElements.define("ck-copy-page", CopyPage);
+</script>
+
+<style>
+  .page-head { padding-bottom: 1.5rem; border-bottom: 1px solid var(--rule); }
+  h1 {
+    margin: 0;
+    font-size: var(--sl-text-h1);
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .page-lede {
+    margin: 0.5rem 0 0;
+    max-width: 40rem;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .page-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
+  .action {
+    display: inline-flex; align-items: center; gap: 0.4375rem;
+    height: 1.875rem; padding: 0 0.625rem;
+    border: 1px solid var(--rule); border-radius: 8px;
+    background: var(--surface);
+    font: inherit; font-size: 0.8125rem; font-weight: 500;
+    color: var(--ink); text-decoration: none; cursor: pointer;
+  }
+  .action:hover { border-color: var(--rule-strong); }
+  .action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .when-done, .action[data-done] .when-idle { display: none; }
+  .action[data-done] .when-done { display: contents; color: var(--added); }
+  .when-idle { display: contents; }
+</style>

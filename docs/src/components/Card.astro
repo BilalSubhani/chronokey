@@ -1,0 +1,42 @@
+---
+// A link card: icon, title and one or two lines on what's behind it. Put
+// several inside <Cards> for a grid.
+import Icon from "./Icon.astro";
+interface Props { href: string; title: string; icon?: string }
+const { href, title, icon = "page" } = Astro.props;
+---
+<a class="card" href={href}>
+  <span class="badge"><Icon name={icon} size={16} /></span>
+  <span class="title">{title}</span>
+  <span class="text"><slot /></span>
+</a>
+
+<style>
+  .card {
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    padding: 1rem 1.125rem 1.125rem;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--panel);
+    text-decoration: none;
+    transition: border-color 120ms, background-color 120ms;
+  }
+  .card:hover { border-color: var(--rule-strong); background: var(--surface); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .badge {
+    display: grid;
+    place-items: center;
+    width: 1.875rem;
+    height: 1.875rem;
+    margin-bottom: 0.625rem;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--accent);
+  }
+  .title { font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+  .text { font-size: 0.875rem; line-height: 1.55; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>

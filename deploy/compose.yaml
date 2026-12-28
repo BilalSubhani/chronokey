@@ -1,0 +1,59 @@
+# Run Chronokey next to an existing Redis or Valkey primary.
+#
+#   cp deploy/.env.example deploy/.env    # then fill it in
+#   docker compose -f deploy/compose.yaml up -d
+#
+# The UI and API are on http://127.0.0.1:7379 (token: docker compose exec
+# chronokey chronokey token). To reach them from elsewhere, put a TLS
+# proxy such as Caddy in front; never publish 7379 on a public interface.
+#
+# The shadow holds a full copy of the primary's data: give this host
+# about as much memory as the primary uses.
+name: chronokey
+
+services:
+  chronokey:
+    image: ghcr.io/bilalsubhani/chronokey:${CHRONOKEY_VERSION:-latest}
+    build: ..
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CHRONOKEY_SHADOW: shadow:6379
+      CHRONOKEY_SCRATCH: scratch:6379
+      # The shadow replicates from Chronokey over the internal network.
+      CHRONOKEY_SHADOW_LISTEN: 0.0.0.0:7380
+      CHRONOKEY_SHADOW_ADVERTISE: chronokey:7380
+    volumes:
+      - chronokey-data:/data
+    ports:
+      - "127.0.0.1:7379:7379"
+    depends_on:
+      shadow: { condition: service_healthy }
+      scratch: { condition: service_healthy }
+
+  # A replica of the primary, fed through Chronokey. Dedicated: its data
+  # is replaced. No ports published; only Chronokey talks to it.
+  shadow:
+    image: valkey/valkey:8.1
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # Where past values are rebuilt. import-mode keeps replayed keys from
+  # expiring on their own. Dedicated: flushed on every rebuild.
+  scratch:
+    image: valkey/valkey:8.1
+    restart: unless-stopped
+    command: ["valkey-server", "--import-mode", "yes", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  chronokey-data:
