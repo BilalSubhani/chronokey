@@ -3,7 +3,7 @@
 # (--target demo) and the docs site (--target docs). The UI is built here too, so no Node in the
 # final image: one static binary on a distroless base, running as non-root.
 
-FROM --platform=$BUILDPLATFORM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
@@ -23,7 +23,7 @@ RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/chron
  && go build -trimpath -ldflags "-s -w" -o /out/chronokey-demo ./demo \
  && mkdir -p /out/data
 
-FROM --platform=$BUILDPLATFORM node:24-alpine AS docs-build
+FROM --platform=$BUILDPLATFORM node:26-alpine AS docs-build
 WORKDIR /src/docs
 RUN corepack enable
 COPY docs/package.json docs/pnpm-lock.yaml ./
