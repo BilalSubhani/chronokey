@@ -45,9 +45,14 @@ jobs:
           - { primary: "valkey/valkey:8.0", server: valkey-server }
           - { primary: "valkey/valkey:7.2", server: valkey-server }
           - { primary: "redis:7.2", server: redis-server }
+          - { primary: "redis:7.0", server: redis-server }
+          # Redis 6.x has no PEXPIRETIME: the restore user gets PTTL.
+          - { primary: "redis:6.2", server: redis-server, expiry: "+pttl" }
+          - { primary: "redis:6.0", server: redis-server, expiry: "+pttl" }
     env:
       CHRONOKEY_PRIMARY_IMAGE: ${{ matrix.primary }}
       CHRONOKEY_PRIMARY_SERVER: ${{ matrix.server }}
+      CHRONOKEY_RESTORE_EXPIRY: ${{ matrix.expiry || '+pexpiretime' }}
       CHRONOKEY_TEST_PRIMARY: 127.0.0.1:6379
       CHRONOKEY_TEST_SHADOW: 127.0.0.1:6380
       CHRONOKEY_TEST_SCRATCH: 127.0.0.1:6381

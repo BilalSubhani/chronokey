@@ -34,6 +34,9 @@ Copy [template.md](template.md) and use the next number.
 | [0024](0024-container-image.md) | Container image and Compose files for self-hosting | Accepted |
 | [0025](0025-versioning-and-releases.md) | Versioning and releases | Accepted |
 | [0026](0026-share-heatmap-answers.md) | Share heatmap answers between viewers for 5 seconds | Accepted |
+| [0027](0027-checkpoint-big-keys-less-often.md) | Checkpoint big keys less often | Accepted |
+| [0028](0028-ui-redesign.md) | UI redesign: one gutter, a phone layout, styled native selects | Accepted |
+| [0029](0029-older-redis-primaries.md) | Record Redis 6.0 to 7.0 primaries with the Valkey 8.1 shadow | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,

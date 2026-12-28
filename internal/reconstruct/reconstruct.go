@@ -150,7 +150,7 @@ func (r *Rebuilder) At(ctx context.Context, db int, key string, pos int64) (Valu
 		for i, a := range op.Args {
 			args[i] = string(a)
 		}
-		steps = append(steps, step{op.Offset, args})
+		steps = append(steps, step{op.Offset, absoluteExpiry(args, op.Time)})
 	}
 	sort.SliceStable(steps, func(i, j int) bool { return steps[i].pos < steps[j].pos })
 
