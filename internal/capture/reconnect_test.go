@@ -387,9 +387,19 @@ func TestReconnectFallsBackToFullResync(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer shadow.Close()
+	// On a timeout, say where the shadow got stuck (it failed once in CI
+	// on Valkey 8.1 with no clue why).
+	var shadowInfo string
+	var primaryOffset int64
+	defer func() {
+		if t.Failed() {
+			t.Logf("primary offset %d; shadow INFO replication:\n%s", primaryOffset, shadowInfo)
+		}
+	}()
 	waitFor("shadow catch-up", func() bool {
 		sv, _ := shadow.Do("INFO", "replication")
-		return fieldInt(string(sv.Str), "master_repl_offset") >= replOffset(t, admin)
+		shadowInfo, primaryOffset = string(sv.Str), replOffset(t, admin)
+		return fieldInt(shadowInfo, "master_repl_offset") >= primaryOffset
 	})
 	for _, k := range []string{"gap0", "gap199", "after"} {
 		pv, _ := admin.Do("GET", prefix+k)
