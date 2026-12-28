@@ -42,7 +42,7 @@ func TestRecordCheckpoints(t *testing.T) {
 		return v
 	}
 	// dumpOf returns the DUMP payload of a string value, for comparing with
-	// checkpoints (the encoding is the same for the same server version).
+	// checkpoints (with sameValue: an older primary encodes differently).
 	p := "chronokey-record-test:" + strconv.FormatInt(time.Now().UnixNano(), 10) + ":"
 	dumpOf := func(val string) string {
 		do("SET", p+"tmp", val)
@@ -124,7 +124,7 @@ func TestRecordCheckpoints(t *testing.T) {
 	// the value from before Chronokey ever saw it change.
 	h := waitKey(p+"existing", 1)
 	c := cp(p+"existing", h[0].Offset-1)
-	if !c.Exists || string(c.Dump) != oldDump {
+	if !c.Exists || !sameValue(t, c.Dump, []byte(oldDump)) {
 		t.Errorf("existing: checkpoint before first change = %+v, want the old value", c)
 	}
 
@@ -142,7 +142,7 @@ func TestRecordCheckpoints(t *testing.T) {
 		if c.Offset != e.Offset {
 			continue
 		}
-		if string(c.Dump) != dumpOf(strconv.Itoa(i+1)) {
+		if !sameValue(t, c.Dump, []byte(dumpOf(strconv.Itoa(i+1)))) {
 			t.Errorf("counter checkpoint after change %d holds the wrong value", i+1)
 		}
 		at = append(at, i)

@@ -36,7 +36,8 @@ services:
       - "~*"
       - +select
       - +dump
-      - +pexpiretime
+      # Redis 6.x has no PEXPIRETIME: CI sets CHRONOKEY_RESTORE_EXPIRY=+pttl.
+      - ${CHRONOKEY_RESTORE_EXPIRY:-+pexpiretime}
       - +watch
       - +unwatch
       - +multi

@@ -45,14 +45,48 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-func TestPayloadVersion(t *testing.T) {
-	// DUMP of the string "hello" from Valkey 8.1: RDB version 11.
-	dump := []byte("\x00\x05hello\x0b\x00\x01\x02\x03\x04\x05\x06\x07\x08")
-	if v := payloadVersion(dump); v != 11 {
-		t.Errorf("version %d, want 11", v)
+func TestPrimaryFor(t *testing.T) {
+	for _, tt := range []struct {
+		server, version string
+		rdb             int
+		pttl            bool
+	}{
+		{"redis", "6.0.20", 9, true},
+		{"redis", "6.2.14", 9, true},
+		{"redis", "7.0.15", 10, false},
+		{"redis", "7.2.5", 11, false},
+		{"redis", "7.4.1", 12, false},
+		{"redis", "8.0.2", 12, false},
+		{"valkey", "7.2.8", 11, false},
+		{"valkey", "8.1.1", 11, false},
+		{"valkey", "9.0.0", 80, false},
+		{"", "garbage", -1, false},
+	} {
+		p := primaryFor(tt.server, tt.version)
+		if p.rdb != tt.rdb || p.noExpireTime != tt.pttl {
+			t.Errorf("%s %s: rdb %d, PTTL %v; want %d, %v", tt.server, tt.version, p.rdb, p.noExpireTime, tt.rdb, tt.pttl)
+		}
 	}
-	if v := payloadVersion([]byte("short")); v != -1 {
-		t.Errorf("short payload: %d", v)
+}
+
+func TestFingerprintSlack(t *testing.T) {
+	a := current{dump: []byte("v"), expireAt: 10_000}.fingerprint()
+	moved := current{dump: []byte("v"), expireAt: 10_400}.fingerprint()
+	if a.same(moved, 0) {
+		t.Error("an expiry 400 ms later counted as the same with no slack")
+	}
+	if !a.same(moved, 1000) {
+		t.Error("an expiry 400 ms later counted as changed with 1 s of slack")
+	}
+	persisted := current{dump: []byte("v"), expireAt: -1}.fingerprint()
+	if a.same(persisted, 1000) {
+		t.Error("removing the expiry wasn't noticed")
+	}
+	if a.same(current{dump: []byte("w"), expireAt: 10_000}.fingerprint(), 1000) {
+		t.Error("a new value wasn't noticed")
+	}
+	if !(current{}).fingerprint().same(current{}.fingerprint(), 0) {
+		t.Error("two missing keys differ")
 	}
 }
 
@@ -155,7 +189,9 @@ func TestRestore(t *testing.T) {
 	do("SET", k("str"), "v1")
 	do("HSET", k("hash"), "a", "1", "b", "2")
 	do("SET", k("gone"), "still here")
-	do("SET", k("ttl"), "t", "PXAT", strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10))
+	// PSETEX: every version has it, and before 7.0 it replicates with a
+	// relative expiry, which a rebuild must turn into the time it meant.
+	do("PSETEX", k("ttl"), strconv.FormatInt(time.Hour.Milliseconds(), 10), "t")
 	do("SET", k("same"), "unchanged")
 	moment := waitFor(k("same"), 1).UnitEnd
 

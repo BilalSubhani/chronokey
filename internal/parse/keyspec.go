@@ -2,6 +2,7 @@ package parse
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -43,10 +44,18 @@ type keySpec struct {
 	keyStep   int // both
 }
 
+// ErrNoKeySpecs is returned by NewTable for servers before Redis 7.0:
+// COMMAND INFO with no arguments lists nothing there, and entries have
+// no key specs.
+var ErrNoKeySpecs = errors.New("the server doesn't publish key specs (Redis before 7.0)")
+
 // NewTable builds a Table from the reply to COMMAND INFO (no arguments).
 func NewTable(reply repl.Value) (*Table, error) {
 	if reply.Kind != repl.Array {
 		return nil, fmt.Errorf("COMMAND INFO: expected array, got %q", reply.Kind)
+	}
+	if len(reply.Elems) == 0 {
+		return nil, ErrNoKeySpecs
 	}
 	t := &Table{cmds: make(map[string]*command, len(reply.Elems))}
 	for _, e := range reply.Elems {
@@ -66,6 +75,9 @@ func NewTable(reply repl.Value) (*Table, error) {
 // name, arity, flags, first key, last key, step, ACL categories, tips,
 // key specs, subcommands.
 func parseCommand(v repl.Value) (*command, error) {
+	if v.Kind == repl.Array && len(v.Elems) >= 6 && len(v.Elems) < 10 {
+		return nil, ErrNoKeySpecs
+	}
 	if v.Kind != repl.Array || len(v.Elems) < 10 {
 		return nil, fmt.Errorf("COMMAND INFO: malformed entry %+v", v)
 	}

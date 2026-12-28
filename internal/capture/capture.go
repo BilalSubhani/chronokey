@@ -190,16 +190,9 @@ func runOnce(ctx context.Context, cfg Config, st *state) (synced bool, err error
 	}
 	defer rp.Close()
 
-	// The key specs come from the primary itself, so they match its version
-	// and modules. Reloaded on every connect: the primary may have been
-	// upgraded. Needs the "command|info" permission.
-	info, err := rp.Do("COMMAND", "INFO")
+	table, err := loadTable(ctx, cfg, rp)
 	if err != nil {
-		return false, fmt.Errorf("loading command table: %w", err)
-	}
-	table, err := parse.NewTable(info)
-	if err != nil {
-		return false, errStop{err}
+		return false, err
 	}
 
 	ctx, cancel := context.WithCancelCause(ctx)
@@ -474,4 +467,41 @@ func commandArgs(v repl.Value) ([][]byte, error) {
 func isGetAck(args [][]byte) bool {
 	return len(args) >= 2 && bytes.EqualFold(args[0], []byte("REPLCONF")) &&
 		bytes.EqualFold(args[1], []byte("GETACK"))
+}
+
+// loadTable loads the command table that says which arguments are keys.
+// The key specs come from the primary itself, so they match its version
+// and modules. Reloaded on every connect: the primary may have been
+// upgraded. Needs the "command|info" permission.
+//
+// Before Redis 7.0 the primary has no key specs; the shadow (Valkey 8.1+)
+// knows every command those versions have, so its table is used instead.
+func loadTable(ctx context.Context, cfg Config, rp *repl.Replica) (*parse.Table, error) {
+	info, err := rp.Do("COMMAND", "INFO")
+	if err != nil {
+		return nil, fmt.Errorf("loading command table: %w", err)
+	}
+	table, err := parse.NewTable(info)
+	if !errors.Is(err, parse.ErrNoKeySpecs) {
+		if err != nil {
+			return nil, errStop{err}
+		}
+		return table, nil
+	}
+	if cfg.Shadow == nil {
+		return nil, errStop{fmt.Errorf("%w: Chronokey needs a shadow to read its commands", err)}
+	}
+	c, err := repl.DialClient(ctx, cfg.Shadow.Addr, cfg.Shadow.User, cfg.Shadow.Password)
+	if err != nil {
+		return nil, fmt.Errorf("%w: loading command table from the shadow: %w", errShadowLost, err)
+	}
+	defer c.Close()
+	if info, err = c.Do("COMMAND", "INFO"); err != nil {
+		return nil, fmt.Errorf("%w: loading command table from the shadow: %w", errShadowLost, err)
+	}
+	if table, err = parse.NewTable(info); err != nil {
+		return nil, errStop{fmt.Errorf("command table from the shadow: %w", err)}
+	}
+	cfg.Logger.Info("the primary has no key specs (Redis before 7.0): using the shadow's command table")
+	return table, nil
 }

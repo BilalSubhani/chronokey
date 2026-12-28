@@ -108,7 +108,7 @@ func TestPauseRecording(t *testing.T) {
 		t.Fatalf("no fresh checkpoint after the pause: %+v %v", cp, err)
 	}
 	do("SET", p+"tmp", "12")
-	if string(cp.Dump) != string(do("DUMP", p+"tmp").Str) {
+	if !sameValue(t, cp.Dump, do("DUMP", p+"tmp").Str) {
 		t.Errorf("checkpoint after the pause doesn't hold 12")
 	}
 

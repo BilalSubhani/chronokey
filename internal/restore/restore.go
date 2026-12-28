@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -18,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BilalSubhani/chronokey/internal/dumpfmt"
 	"github.com/BilalSubhani/chronokey/internal/reconstruct"
 	"github.com/BilalSubhani/chronokey/internal/repl"
 	"github.com/BilalSubhani/chronokey/internal/store"
@@ -99,7 +99,8 @@ type Item struct {
 	Current *reconstruct.Value // nil if the key doesn't exist now
 	Target  *reconstruct.Value // the value at the moment; nil for Skip
 
-	seen [32]byte // hash of the current value, checked before writing
+	seen    fingerprint // the current value, checked again before writing
+	payload []byte      // Target.Dump in the primary's RDB version
 }
 
 // Plan is a previewed restore.
@@ -149,19 +150,21 @@ func (r *Restorer) Preview(ctx context.Context, req Request) (*Plan, error) {
 	}
 
 	// The value now, from the primary.
-	c, err := r.dial(ctx, req.DB)
+	c, prim, err := r.dial(ctx, req.DB)
 	if err != nil {
 		return nil, err
 	}
 	defer c.Close()
-	cur, err := readCurrent(c, keys)
+	cur, err := readCurrent(c, keys, prim)
 	if err != nil {
 		return nil, err
 	}
-	primaryVersion := -1
-	for _, d := range cur {
-		if d.dump != nil {
-			primaryVersion = max(primaryVersion, payloadVersion(d.dump))
+	primaryVersion := prim.rdb
+	if primaryVersion < 0 { // HELLO didn't say: go by the values there now
+		for _, d := range cur {
+			if d.dump != nil {
+				primaryVersion = max(primaryVersion, dumpfmt.Version(d.dump))
+			}
 		}
 	}
 
@@ -169,7 +172,7 @@ func (r *Restorer) Preview(ctx context.Context, req Request) (*Plan, error) {
 	size := 0
 	for i := range p.Items {
 		it := &p.Items[i]
-		it.seen = cur[i].hash()
+		it.seen = cur[i].fingerprint()
 		if cur[i].dump != nil {
 			v, err := r.rb.Render(ctx, it.Key, cur[i].dump, cur[i].expireAt)
 			if err != nil {
@@ -182,10 +185,15 @@ func (r *Restorer) Preview(ctx context.Context, req Request) (*Plan, error) {
 		}
 		decide(it, now)
 		if it.Action == Restore {
-			size += len(it.Target.Dump)
-			if v := payloadVersion(it.Target.Dump); primaryVersion >= 0 && v > primaryVersion {
-				return nil, fmt.Errorf("%w: they are in RDB format %d and the primary writes %d. Run the shadow and scratch on the primary's version", ErrVersion, v, primaryVersion)
+			// Values come from the shadow (Valkey 8.1); an older primary
+			// gets them rewritten in its own RDB version.
+			it.payload = it.Target.Dump
+			if v := dumpfmt.Version(it.payload); primaryVersion >= 0 && v > primaryVersion {
+				if it.payload, err = dumpfmt.Downgrade(it.payload, primaryVersion); err != nil {
+					return nil, fmt.Errorf("%w: %q is in RDB format %d and the primary reads up to %d: %w", ErrVersion, it.Key, v, primaryVersion, err)
+				}
 			}
+			size += len(it.payload)
 		}
 	}
 	if size > MaxBytes {
@@ -288,7 +296,7 @@ func (r *Restorer) Execute(ctx context.Context, id string) (Result, error) {
 	if len(watched) == 0 {
 		return res, nil
 	}
-	c, err := r.dial(ctx, p.DB)
+	c, prim, err := r.dial(ctx, p.DB)
 	if err != nil {
 		return res, err
 	}
@@ -301,13 +309,13 @@ func (r *Restorer) Execute(ctx context.Context, id string) (Result, error) {
 	if _, err := c.Do(append([]string{"WATCH"}, keys...)...); err != nil {
 		return res, fmt.Errorf("%w: %w", ErrPrimary, err)
 	}
-	cur, err := readCurrent(c, keys)
+	cur, err := readCurrent(c, keys, prim)
 	if err != nil {
 		return res, err
 	}
 	var changed []string
 	for i, j := range watched {
-		if cur[i].hash() != p.Items[j].seen {
+		if !cur[i].fingerprint().same(p.Items[j].seen, prim.expirySlack()) {
 			changed = append(changed, keys[i])
 		}
 	}
@@ -326,7 +334,7 @@ func (r *Restorer) Execute(ctx context.Context, id string) (Result, error) {
 			if it.Target.ExpireAt >= 0 {
 				ttl, abs = strconv.FormatInt(it.Target.ExpireAt, 10), []string{"REPLACE", "ABSTTL"}
 			}
-			cmds = append(cmds, append([]string{"RESTORE", it.Key, ttl, string(it.Target.Dump)}, abs...))
+			cmds = append(cmds, append([]string{"RESTORE", it.Key, ttl, string(it.payload)}, abs...))
 		case Delete:
 			cmds = append(cmds, []string{"DEL", it.Key})
 		default:
@@ -377,18 +385,18 @@ func (r *Restorer) Execute(ctx context.Context, id string) (Result, error) {
 	return res, nil
 }
 
-func (r *Restorer) dial(ctx context.Context, db int) (*repl.Client, error) {
+func (r *Restorer) dial(ctx context.Context, db int) (*repl.Client, primary, error) {
 	c, err := repl.DialClient(ctx, r.cfg.Addr, r.cfg.User, r.cfg.Password)
 	if err != nil {
-		return nil, fmt.Errorf("%w (restore user): %w", ErrPrimary, err)
+		return nil, primary{}, fmt.Errorf("%w (restore user): %w", ErrPrimary, err)
 	}
 	if db != 0 {
 		if _, err := c.Do("SELECT", strconv.Itoa(db)); err != nil {
 			c.Close()
-			return nil, fmt.Errorf("%w: %w", ErrPrimary, err)
+			return nil, primary{}, fmt.Errorf("%w: %w", ErrPrimary, err)
 		}
 	}
-	return c, nil
+	return c, helloPrimary(c), nil
 }
 
 // current is a key's value on the primary: its DUMP payload (nil if it
@@ -398,20 +406,38 @@ type current struct {
 	expireAt int64
 }
 
-func (c current) hash() [32]byte {
-	if c.dump == nil {
-		return [32]byte{}
-	}
-	h := sha256.New()
-	h.Write(binary.BigEndian.AppendUint64(nil, uint64(c.expireAt)))
-	h.Write(c.dump)
-	return [32]byte(h.Sum(nil))
+// fingerprint identifies a current value, to notice it changing between
+// the preview and the restore.
+type fingerprint struct {
+	exists   bool
+	dump     [32]byte
+	expireAt int64
 }
 
-func readCurrent(c *repl.Client, keys []string) ([]current, error) {
+func (c current) fingerprint() fingerprint {
+	if c.dump == nil {
+		return fingerprint{expireAt: -1}
+	}
+	return fingerprint{exists: true, dump: sha256.Sum256(c.dump), expireAt: c.expireAt}
+}
+
+// same compares two fingerprints, letting expiry times differ by up to
+// slack milliseconds.
+func (f fingerprint) same(g fingerprint, slack int64) bool {
+	d := f.expireAt - g.expireAt
+	return f.exists == g.exists && f.dump == g.dump &&
+		(f.expireAt < 0) == (g.expireAt < 0) && d <= slack && -d <= slack
+}
+
+func readCurrent(c *repl.Client, keys []string, prim primary) ([]current, error) {
+	expiry := "PEXPIRETIME"
+	if prim.noExpireTime {
+		expiry = "PTTL"
+	}
+	now := time.Now().UnixMilli()
 	cmds := make([][]string, 0, 2*len(keys))
 	for _, k := range keys {
-		cmds = append(cmds, []string{"DUMP", k}, []string{"PEXPIRETIME", k})
+		cmds = append(cmds, []string{"DUMP", k}, []string{expiry, k})
 	}
 	replies, err := c.Pipeline(cmds)
 	if err != nil {
@@ -428,21 +454,16 @@ func readCurrent(c *repl.Client, keys []string) ([]current, error) {
 		out[i] = current{expireAt: -1}
 		if !d.Null {
 			out[i].dump = d.Str
-			if e.Int >= 0 {
+			switch {
+			case e.Int < 0:
+			case prim.noExpireTime: // PTTL: milliseconds left
+				out[i].expireAt = now + e.Int
+			default:
 				out[i].expireAt = e.Int
 			}
 		}
 	}
 	return out, nil
-}
-
-// payloadVersion reads the RDB version from a DUMP payload's trailer: two
-// bytes (little endian) before the eight-byte checksum.
-func payloadVersion(dump []byte) int {
-	if len(dump) < 10 {
-		return -1
-	}
-	return int(binary.LittleEndian.Uint16(dump[len(dump)-10:]))
 }
 
 func (r *Restorer) keep(p *Plan) {

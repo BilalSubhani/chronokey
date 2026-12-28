@@ -2,7 +2,9 @@ package capture
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"strconv"
@@ -22,6 +24,7 @@ func TestRunRealPrimary(t *testing.T) {
 	if addr == "" {
 		t.Skip("CHRONOKEY_TEST_PRIMARY not set")
 	}
+	needKeySpecs(t, addr)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -219,7 +222,7 @@ func TestRunWithShadow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if pv.Null != sv.Null || string(pv.Str) != string(sv.Str) {
+		if pv.Null != sv.Null || !sameValue(t, pv.Str, sv.Str) {
 			t.Errorf("%s differs: primary %q, shadow %q", k, pv.Str, sv.Str)
 		}
 	}
@@ -261,6 +264,7 @@ func TestTimesRightAfterSync(t *testing.T) {
 	if addr == "" {
 		t.Skip("CHRONOKEY_TEST_PRIMARY not set")
 	}
+	needKeySpecs(t, addr)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	prefix := "chronokey-test:" + strconv.FormatInt(time.Now().UnixNano(), 10) + ":"
@@ -307,4 +311,52 @@ func TestTimesRightAfterSync(t *testing.T) {
 		}
 	}
 	c.do(t, "DEL", prefix+"0", prefix+"1", prefix+"2", prefix+"3")
+}
+
+// sameValue reports whether two DUMP payloads hold the same value. An
+// older primary writes other encodings and an older RDB version than the
+// shadow, so unequal payloads are compared again after a round trip
+// through the scratch (Valkey 8.1), which encodes both the same way.
+func sameValue(t *testing.T, a, b []byte) bool {
+	t.Helper()
+	if bytes.Equal(a, b) {
+		return true
+	}
+	addr := os.Getenv("CHRONOKEY_TEST_SCRATCH")
+	if a == nil || b == nil || addr == "" {
+		return false
+	}
+	c, err := repl.DialClient(context.Background(), addr, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	k := fmt.Sprintf("chronokey-capture-test:%d:same", time.Now().UnixNano())
+	norm := func(p []byte) []byte {
+		if v, err := c.Do("RESTORE", k, "0", string(p), "REPLACE"); err != nil || v.Kind == repl.Error {
+			t.Fatalf("RESTORE on the scratch: %v %s", err, v.Str)
+		}
+		v, err := c.Do("DUMP", k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Do("DEL", k)
+		return v.Str
+	}
+	return bytes.Equal(norm(a), norm(b))
+}
+
+// needKeySpecs skips tests that run without a shadow when the primary is
+// older than Redis 7.0: it has no key specs, and without a shadow there
+// is nowhere else to get them.
+func needKeySpecs(t *testing.T, addr string) {
+	t.Helper()
+	c, err := repl.DialClient(context.Background(), addr, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if v, err := c.Do("COMMAND", "INFO"); err == nil && v.Kind == repl.Array && len(v.Elems) == 0 {
+		t.Skip("the primary has no key specs (Redis before 7.0); this test runs without a shadow")
+	}
 }
