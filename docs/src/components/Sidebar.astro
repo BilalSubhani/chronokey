@@ -14,6 +14,14 @@ const groups = sidebar.map((e: Entry) =>
 );
 ---
 <nav class="ck-nav" aria-label="Pages">
+  <ul class="phone-only">
+    <li>
+      <a class="demo" href="https://demo.chronokey.dev/">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Live demo</span>
+      </a>
+    </li>
+  </ul>
   {groups.map((g) => (
     <section>
       {g.label && <h2 class="ck-nav-label">{g.label}</h2>}
@@ -59,6 +67,10 @@ const groups = sidebar.map((e: Entry) =>
   a:hover { background: var(--surface); color: var(--ink); }
   a[aria-current="page"] { background: var(--accent-wash); color: var(--accent); font-weight: 500; }
   a[aria-current="page"] :global(.ck-icon) { color: var(--accent); }
+  /* The toolbar holds this link from 50rem up. */
+  @media (min-width: 50rem) { .phone-only { display: none; } }
+  .demo { color: var(--ink); font-weight: 500; }
+  .dot { flex: none; width: 6px; height: 6px; margin-inline: 5px; border-radius: 50%; background: var(--added); box-shadow: 0 0 0 3px var(--added-bg); }
   a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   @media (prefers-reduced-motion: reduce) { a { transition: none; } }
 </style>

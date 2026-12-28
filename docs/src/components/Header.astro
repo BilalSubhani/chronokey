@@ -17,7 +17,7 @@ for (const e of sidebar) {
 ---
 <div class="header">
   <div class="title-wrapper sl-flex"><SiteTitle /></div>
-  <div class="sl-flex print:hidden"><Search /></div>
+  <div class="ck-search sl-flex print:hidden"><Search /></div>
   <div class="ck-bar sl-hidden md:sl-flex print:hidden">
     {hasSidebar ? (
       <p class="crumbs">{group && <><span>{group}</span><span aria-hidden="true" class="sep">/</span></>}<span class="here">{entry.data.title}</span></p>
@@ -48,6 +48,13 @@ for (const e of sidebar) {
     height: 100%;
   }
   .title-wrapper { overflow: clip; padding: 0.25rem; margin: -0.25rem; min-width: 0; }
+  /* At desktop widths the search box takes the space between the title
+     and the links (up to 24rem), instead of shrinking to its label. */
+  @media (min-width: 50rem) {
+    .ck-search { flex: 1; justify-content: center; min-width: 0; }
+    .ck-search :global(site-search) { width: 100%; max-width: 24rem; }
+    .ck-search :global(button[data-open-modal]) { width: 100%; max-width: none; }
+  }
   .ck-bar { align-items: center; justify-content: space-between; gap: 1.5rem; }
   .crumbs { margin: 0; display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; color: var(--muted); min-width: 0; }
   .crumbs .here { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
