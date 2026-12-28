@@ -124,7 +124,10 @@ export function KeysView() {
 // hour-long bucket would start at the top of the hour and miss the latest
 // minutes).
 function useBusiest(db: number, enabled: boolean) {
-  const to = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+  // Rounded up to the next minute: one query key per minute, and writes
+  // from the current minute still count (rounding down hid them, so a
+  // fresh instance showed an empty list for up to a minute).
+  const to = new Date(Math.ceil(Date.now() / 60_000) * 60_000);
   const from = new Date(to.getTime() - 3_600_000);
   return useQuery({
     queryKey: ["busiest", db, to.toISOString()],
