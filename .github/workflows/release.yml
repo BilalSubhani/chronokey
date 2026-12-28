@@ -24,6 +24,11 @@ concurrency:
 jobs:
   ci:
     if: github.ref == 'refs/heads/main'
+    # A called workflow can't get more than its caller grants, and the
+    # gitleaks job in ci.yml asks for pull-requests: read.
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/ci.yml
     secrets: inherit
 
