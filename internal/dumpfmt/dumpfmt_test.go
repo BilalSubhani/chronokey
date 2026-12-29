@@ -3,6 +3,7 @@ package dumpfmt
 import (
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -63,6 +64,50 @@ func TestLZF(t *testing.T) {
 	if err != nil || string(got) != "aaaaaaaaaa" {
 		t.Fatalf("lzf = %q, %v", got, err)
 	}
+}
+
+// The same stream (two entries, groups g1 and g2, consumers alice and
+// bob with one pending entry each) dumped by Redis 8.0 (type 21) and
+// Redis 8.12 (type 27, RDB 17): converted, the second must match the
+// first, apart from the times the entries were read.
+func TestRedis8Stream(t *testing.T) {
+	r80 := mustHex(t, "15011000000000000000010000000000000001c3252b102b00000011000201000101018161020001400a400c0004600540090781620202010601ff0202010101000002020267310201020200000000000000010000000000000001582512bfa20100000100000000000000020000000000000001592512bfa2010000010205616c696365582512bfa2010000582512bfa2010000010000000000000001000000000000000103626f62592512bfa2010000592512bfa20100000100000000000000020000000000000001026732020181ffffffffffffffff00000c008b398b0c6cf1da7e")
+	r812 := mustHex(t, "1b011000000000000000010000000000000001c3252b102b00000011000201000101018161020001400a400c0004600540090781620202010601ff0202010101000002020267310201020200000000000000010000000000000001d62e12bfa20100000100000000000000020000000000000001d72e12bfa2010000010205616c696365d62e12bfa2010000d62e12bfa2010000010000000000000001000000000000000103626f62d72e12bfa2010000d72e12bfa2010000010000000000000002000000000000000100026732020181ffffffffffffffff0000004064406400000011005f3f8b828ae2e8c8")
+	got, err := Downgrade(r812, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Times differ between the two runs: compare with them blanked.
+	blank := func(p []byte) string {
+		h := hex.EncodeToString(p[:len(p)-10])
+		for _, ts := range []string{"582512bfa2010000", "592512bfa2010000", "d62e12bfa2010000", "d72e12bfa2010000"} {
+			h = strings.ReplaceAll(h, ts, "TTTTTTTTTTTTTTTT")
+		}
+		return h
+	}
+	if blank(got) != blank(r80) {
+		t.Errorf("converted:\n%s\nwant:\n%s", blank(got), blank(r80))
+	}
+	if Version(got) != 11 {
+		t.Errorf("version %d", Version(got))
+	}
+	// A non-zero count at the end: refused, not guessed at.
+	bad := append([]byte(nil), r812[:len(r812)-11]...)
+	bad = append(bad, 1)
+	bad = binary.LittleEndian.AppendUint16(bad, 17)
+	bad = binary.LittleEndian.AppendUint64(bad, crc64(bad))
+	if _, err := Downgrade(bad, 11); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("non-zero Redis 8 count: %v, want ErrUnsupported", err)
+	}
+}
+
+func mustHex(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func TestRejects(t *testing.T) {

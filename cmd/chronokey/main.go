@@ -179,6 +179,12 @@ func runServe(args []string) error {
 	defer st.Close()
 	rb := reconstruct.New(st, *scratch, "", os.Getenv("CHRONOKEY_SCRATCH_PASSWORD"))
 	defer rb.Close()
+	// Commands newer than the scratch (a Redis 8 primary's, say) can't be
+	// replayed on it: those changes get checkpoints instead.
+	canReplay, err := rb.Commands(ctx)
+	if err != nil {
+		log.Warn("couldn't list the scratch's commands; every command will be replayed", "err", err)
+	}
 
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -215,6 +221,7 @@ func runServe(args []string) error {
 		CheckpointEvery: *every,
 		Record:          capture.KeyFilter(track, skip),
 		MaxValue:        int(*maxValue),
+		CanReplay:       canReplay,
 		Retention:       retain.config(),
 		Paused:          monitor.Paused,
 		OnSync:          func(repl.SyncResult) { apiServer.Synced() },

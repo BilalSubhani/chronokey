@@ -42,6 +42,10 @@ const (
 	typeStream2       = 19
 	typeSetListpack   = 20
 	typeStream3       = 21
+	// Redis 8.x (seen from 8.12, RDB 17): type 21 plus one field at the
+	// end of each consumer group and five at the end of the stream (two
+	// settings, then three counts).
+	typeStreamRedis8 = 27
 )
 
 // Oldest is the oldest RDB version Downgrade writes.
@@ -124,7 +128,7 @@ func convert(t byte, r *reader, w *writer, target int) error {
 		}
 		w.byte(typeSet)
 		w.strings(elems)
-	case typeStream, typeStream2, typeStream3:
+	case typeStream, typeStream2, typeStream3, typeStreamRedis8:
 		return convertStream(t, r, w, target)
 	case typeModule, typeModule2:
 		return fmt.Errorf("%w: module types are written by the module itself", ErrUnsupported)
@@ -202,8 +206,12 @@ func plainFromListpacks(t byte, r *reader, w *writer) error {
 //	v2 (RDB 10) adds: first ID, max deleted ID, entries added, and each
 //	                  group's entries read
 //	v3 (RDB 11) adds: each consumer's active time
+//	v4 (Redis 8.x, type 27) adds: a field after each group's consumers and
+//	                  five at the end; converted only while the counts
+//	                  among them are zero, which is all this package can
+//	                  check (their layout otherwise isn't known here)
 func convertStream(t byte, r *reader, w *writer, target int) error {
-	from := map[byte]int{typeStream: 1, typeStream2: 2, typeStream3: 3}[t]
+	from := map[byte]int{typeStream: 1, typeStream2: 2, typeStream3: 3, typeStreamRedis8: 4}[t]
 	to := 1
 	if target >= 10 {
 		to = 2
@@ -270,6 +278,18 @@ func convertStream(t byte, r *reader, w *writer, target int) error {
 			own := r.countRaw(w)
 			for range own {
 				w.raw(r.n(16)) // entry ID
+			}
+		}
+		if from >= 4 && r.len() != 0 && r.err == nil {
+			return fmt.Errorf("%w: a Redis 8 stream group with data this package can't read", ErrUnsupported)
+		}
+	}
+	if from >= 4 {
+		r.len() // two stream settings, dropped
+		r.len()
+		for range 3 {
+			if r.len() != 0 && r.err == nil {
+				return fmt.Errorf("%w: a Redis 8 stream with data this package can't read", ErrUnsupported)
 			}
 		}
 	}

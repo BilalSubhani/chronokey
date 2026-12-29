@@ -55,14 +55,15 @@ func primaryFor(server, version string) primary {
 		return primary{rdb: -1}
 	}
 	at := func(ma, mi int) bool { return major > ma || major == ma && minor >= mi }
+	// Only versions up to 7.2 / Valkey 8.x are mapped: they are the ones a
+	// value may need rewriting for, and their formats are fixed. Newer
+	// ones keep changing (Redis 8.12 writes RDB 17), and their shadow runs
+	// on the primary's own version, so their values already fit.
 	p := primary{rdb: -1, noExpireTime: !at(7, 0)}
 	switch {
-	case server == "valkey" && at(9, 0):
-		p.rdb = 80
-	case server == "valkey" || server == "redis" && at(7, 2) && !at(7, 4):
+	case server == "valkey" && at(9, 0), server == "redis" && at(7, 4):
+	case server == "valkey" || server == "redis" && at(7, 2):
 		p.rdb = 11
-	case server == "redis" && at(7, 4):
-		p.rdb = 12
 	case server == "redis" && at(7, 0):
 		p.rdb = 10
 	case server == "redis":

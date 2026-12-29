@@ -68,8 +68,8 @@ const traits = [
 const facts: [string, string][] = [
   ["License", "Apache 2.0"],
   ["Version", "Pre-release: no tagged version yet. Build from main or use the image."],
-  ["Records", "Valkey 7.2, 8.0 and 8.1; Redis OSS 6.0 to 7.2. Standalone primaries."],
-  ["Not yet", "Cluster mode, Redis 7.4 and later, Valkey 9."],
+  ["Records", "Valkey 7.2 to 9.2 and Redis 6.0 to 8.12. Standalone primaries."],
+  ["Not yet", "Cluster mode. Hashes with per-field expiry (Redis 7.4+, Valkey 9)."],
   ["Needs", "Memory for a second copy of the primary’s data (the shadow), and local disk for history."],
   ["Runs as", "One container next to two small Valkey instances, or one binary."],
 ];
@@ -90,8 +90,8 @@ const facts: [string, string][] = [
       </div>
       <ul class="chips" aria-label="At a glance">
         <li>Apache 2.0</li>
-        <li>Valkey 7.2 to 8.1</li>
-        <li>Redis OSS 6.0 to 7.2</li>
+        <li>Valkey 7.2 to 9.2</li>
+        <li>Redis 6.0 to 8.12</li>
         <li>Self-hosted</li>
       </ul>
     </div>
