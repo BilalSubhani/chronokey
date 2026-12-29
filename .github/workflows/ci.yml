@@ -42,12 +42,27 @@ jobs:
       matrix:
         include:
           - { primary: "valkey/valkey:8.1", server: valkey-server, race: true }
+          # Valkey 9 and Redis 7.4+ write snapshots only their own version
+          # (or later) loads: the shadow runs on the primary's image.
+          - { primary: "valkey/valkey:9.0", server: valkey-server, shadow: "valkey/valkey:9.0" }
+          - { primary: "valkey/valkey:9", server: valkey-server, shadow: "valkey/valkey:9" }
+          - { primary: "redis:8", server: redis-server, shadow: "redis:8" }
+          - { primary: "redis:8.2", server: redis-server, shadow: "redis:8.2" }
+          - { primary: "redis:8.0", server: redis-server, shadow: "redis:8.0" }
+          - { primary: "redis:7.4", server: redis-server, shadow: "redis:7.4" }
           - { primary: "valkey/valkey:8.0", server: valkey-server }
           - { primary: "valkey/valkey:7.2", server: valkey-server }
           - { primary: "redis:7.2", server: redis-server }
+          - { primary: "redis:7.0", server: redis-server }
+          # Redis 6.x has no PEXPIRETIME: the restore user gets PTTL.
+          - { primary: "redis:6.2", server: redis-server, expiry: "+pttl" }
+          - { primary: "redis:6.0", server: redis-server, expiry: "+pttl" }
     env:
       CHRONOKEY_PRIMARY_IMAGE: ${{ matrix.primary }}
       CHRONOKEY_PRIMARY_SERVER: ${{ matrix.server }}
+      CHRONOKEY_RESTORE_EXPIRY: ${{ matrix.expiry || '+pexpiretime' }}
+      CHRONOKEY_SHADOW_IMAGE: ${{ matrix.shadow || 'valkey/valkey:8.1' }}
+      CHRONOKEY_SHADOW_SERVER: ${{ matrix.shadow && matrix.server || 'valkey-server' }}
       CHRONOKEY_TEST_PRIMARY: 127.0.0.1:6379
       CHRONOKEY_TEST_SHADOW: 127.0.0.1:6380
       CHRONOKEY_TEST_SCRATCH: 127.0.0.1:6381

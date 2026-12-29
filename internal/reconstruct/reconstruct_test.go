@@ -96,6 +96,19 @@ func TestRebuildEveryChange(t *testing.T) {
 	n := 0
 	uniq := func() string { n++; return strconv.Itoa(n) }
 
+	// expireAt is the key's expiry. Before Redis 7.0 there is no
+	// PEXPIRETIME: PTTL gives the time left, so the result is only within
+	// a few milliseconds (see sameTruth).
+	expireAt := func(key string) int64 {
+		if v, err := primary.Do("PEXPIRETIME", key); err == nil && v.Kind != repl.Error {
+			return v.Int
+		}
+		ms := do("PTTL", key).Int
+		if ms < 0 {
+			return -1
+		}
+		return time.Now().UnixMilli() + ms
+	}
 	read := func(db int, key string) truth {
 		t.Helper()
 		do("SELECT", strconv.Itoa(db))
@@ -108,7 +121,7 @@ func TestRebuildEveryChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return truth{exists: true, typ: typ, data: data, expireAt: do("PEXPIRETIME", key).Int}
+		return truth{exists: true, typ: typ, data: data, expireAt: expireAt(key)}
 	}
 
 	// change returns a command that always changes the key (so the primary
@@ -282,7 +295,7 @@ func TestRebuildEveryChange(t *testing.T) {
 			}
 			total += v.Replayed
 			got := truth{exists: v.Exists, typ: v.Type, data: v.Data, expireAt: v.ExpireAt}
-			if !reflect.DeepEqual(got, want[i]) {
+			if !sameTruth(got, want[i]) {
 				t.Errorf("%s after change %d (%s):\n got  %s\n want %s", k, i+1, e.Cmd, show(got), show(want[i]))
 			}
 			checked++
@@ -622,4 +635,15 @@ func TestRetention(t *testing.T) {
 	do("DEL", p+"ready", p+"hot", p+"multi", p+"old", p+"done")
 	cancel()
 	<-runErr
+}
+
+// sameTruth compares two states, letting expiry times differ by up to a
+// second: on primaries before Redis 7.0 the truth's expiry comes from PTTL.
+func sameTruth(a, b truth) bool {
+	d := a.expireAt - b.expireAt
+	if (a.expireAt < 0) != (b.expireAt < 0) || d > 1000 || d < -1000 {
+		return false
+	}
+	a.expireAt, b.expireAt = 0, 0
+	return reflect.DeepEqual(a, b)
 }

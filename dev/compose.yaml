@@ -36,7 +36,8 @@ services:
       - "~*"
       - +select
       - +dump
-      - +pexpiretime
+      # Redis 6.x has no PEXPIRETIME: CI sets CHRONOKEY_RESTORE_EXPIRY=+pttl.
+      - ${CHRONOKEY_RESTORE_EXPIRY:-+pexpiretime}
       - +watch
       - +unwatch
       - +multi
@@ -55,12 +56,15 @@ services:
   # forwards the primary's stream to it. It uses the host network so it can
   # reach Chronokey's listener on 127.0.0.1; it binds to 127.0.0.1 only.
   shadow:
-    image: valkey/valkey:8.1
+    # It must load the primary's snapshot: for Redis 7.4+ and Valkey 9, CI
+    # runs it on the primary's own image (CHRONOKEY_SHADOW_IMAGE and
+    # CHRONOKEY_SHADOW_SERVER).
+    image: ${CHRONOKEY_SHADOW_IMAGE:-valkey/valkey:8.1}
     network_mode: host
-    command: ["valkey-server", "--bind", "127.0.0.1", "--port", "6380",
+    command: ["${CHRONOKEY_SHADOW_SERVER:-valkey-server}", "--bind", "127.0.0.1", "--port", "6380",
               "--save", "", "--appendonly", "no"]
     healthcheck:
-      test: ["CMD", "valkey-cli", "-p", "6380", "ping"]
+      test: ["CMD-SHELL", "valkey-cli -p 6380 ping || redis-cli -p 6380 ping"]
       interval: 2s
       timeout: 2s
       retries: 10

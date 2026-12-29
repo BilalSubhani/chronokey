@@ -20,6 +20,8 @@ several guards.
    ACL SETUSER chronokey-restore on >PASSWORD ~* +select +dump +pexpiretime +watch +unwatch +multi +exec +restore +del
    ```
 
+   On Redis 6.x, which has no `PEXPIRETIME`, use `+pttl` in its place.
+
 2. Start Chronokey with restore on:
 
    ```sh
@@ -62,7 +64,7 @@ chronokey restore -at 10m -match 'cart:*'     # every recorded key matching
 
 Values travel as `DUMP` payloads. A failed `RESTORE` inside a transaction
 doesn't undo the others, so Chronokey checks the payload format against
-the primary before writing anything. Run the shadow and scratch on the
-same version as the primary.
+the primary before writing anything. Values from the Valkey 8.1 shadow
+are rewritten in an older primary's own format first (Redis 6.x and 7.0).
 
 Restore can't be combined with [public mode](/guides/security/#public-read-only-mode).

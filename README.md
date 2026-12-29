@@ -139,6 +139,8 @@ only read and replace values (narrow `~*` to the keys it may touch):
 ACL SETUSER chronokey-restore on >PASSWORD ~* +select +dump +pexpiretime +watch +unwatch +multi +exec +restore +del
 ```
 
+On Redis 6.x, which has no `PEXPIRETIME`, use `+pttl` in its place.
+
 ```sh
 export CHRONOKEY_RESTORE_PASSWORD=...
 chronokey serve -restore ...
@@ -155,10 +157,11 @@ chronokey restore -at 10m -match 'cart:*'     # every recorded key matching
 
 It first shows what would change (restore, delete, already the same, or
 unknown), then asks before writing. Everything is written in one
-transaction, and only if none of the keys changed since the preview. Run
-the shadow and scratch on the same version as the primary: values are
-copied with `DUMP`/`RESTORE`. Details in
-[decision 0018](docs/decisions/0018-restore.md).
+transaction, and only if none of the keys changed since the preview.
+Values are copied with `DUMP`/`RESTORE`; for an older primary (Redis 6.x
+or 7.0) they are rewritten in its own snapshot format first. Details in
+[decision 0018](docs/decisions/0018-restore.md) and
+[decision 0029](docs/decisions/0029-older-redis-primaries.md).
 
 ## Benchmarks
 
@@ -179,10 +182,11 @@ replica (target: under 2%), confirmed over two runs
 
 ## Supported primaries
 
-Tested in CI on every change: **Valkey 7.2, 8.0 and 8.1**, and **Redis OSS
-7.2**, standalone. Redis 7.4 and Valkey 9 write a newer snapshot format
-(RDB 12 and 80) that the Valkey 8.1 shadow can't read yet; support for
-them is planned.
+Tested in CI on every change, standalone: **Valkey 7.2 to 9.2** and
+**Redis 6.0 to 8.12**. For Redis 7.4+ and Valkey 9, run the shadow on the
+primary's image (`SHADOW_IMAGE` in `deploy/.env`): their snapshots load
+only there. Hashes with per-field expiry from those versions can't be
+rebuilt yet. Details: [supported versions](https://chronokey.dev/supported-versions/).
 
 ## Releases
 

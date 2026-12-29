@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/BilalSubhani/chronokey/internal/dumpfmt"
 	"github.com/BilalSubhani/chronokey/internal/repl"
 	"github.com/BilalSubhani/chronokey/internal/store"
 )
@@ -49,8 +51,9 @@ type Rebuilder struct {
 	addr           string
 	user, password string
 
-	mu sync.Mutex
-	c  *repl.Client
+	mu         sync.Mutex
+	c          *repl.Client
+	scratchRDB int // RDB version the scratch writes, read on connect
 }
 
 // New returns a Rebuilder using the scratch Valkey at addr. The scratch
@@ -150,7 +153,7 @@ func (r *Rebuilder) At(ctx context.Context, db int, key string, pos int64) (Valu
 		for i, a := range op.Args {
 			args[i] = string(a)
 		}
-		steps = append(steps, step{op.Offset, args})
+		steps = append(steps, step{op.Offset, absoluteExpiry(args, op.Time)})
 	}
 	sort.SliceStable(steps, func(i, j int) bool { return steps[i].pos < steps[j].pos })
 
@@ -168,10 +171,14 @@ func (r *Rebuilder) At(ctx context.Context, db int, key string, pos int64) (Valu
 
 	cmds := [][]string{{"FLUSHALL", "SYNC"}}
 	if cp.Exists {
+		dump, err := r.forScratch(cp.Dump)
+		if err != nil {
+			return Value{}, err
+		}
 		if cp.ExpireAt > 0 {
-			cmds = append(cmds, []string{"RESTORE", key, strconv.FormatInt(cp.ExpireAt, 10), string(cp.Dump), "ABSTTL"})
+			cmds = append(cmds, []string{"RESTORE", key, strconv.FormatInt(cp.ExpireAt, 10), string(dump), "ABSTTL"})
 		} else {
-			cmds = append(cmds, []string{"RESTORE", key, "0", string(cp.Dump)})
+			cmds = append(cmds, []string{"RESTORE", key, "0", string(dump)})
 		}
 	}
 	for _, s := range steps {
@@ -289,8 +296,62 @@ func (r *Rebuilder) client(ctx context.Context) (*repl.Client, error) {
 		c.Close()
 		return nil, fmt.Errorf("scratch needs Valkey 8.1+ with import-mode yes: %w", err)
 	}
+	// The scratch's own RDB version, from a DUMP of a throwaway key (it is
+	// flushed before every rebuild anyway).
+	replies, err := c.Pipeline([][]string{{"SET", "chronokey:probe", "x"}, {"DUMP", "chronokey:probe"}, {"DEL", "chronokey:probe"}})
+	if err != nil || replies[1].Kind == repl.Error {
+		c.Close()
+		return nil, fmt.Errorf("scratch: reading its RDB version: %v %s", err, replies[1].Str)
+	}
+	r.scratchRDB = dumpfmt.Version(replies[1].Str)
 	r.c = c
 	return c, nil
+}
+
+// Commands returns a test for whether the scratch knows a command (by
+// lower-case name), from its COMMAND LIST.
+func (r *Rebuilder) Commands(ctx context.Context) (func(string) bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := c.Do("COMMAND", "LIST")
+	if err != nil {
+		r.dropClient()
+		return nil, fmt.Errorf("scratch: %w", err)
+	}
+	if v.Kind != repl.Array || len(v.Elems) == 0 {
+		return nil, fmt.Errorf("scratch: COMMAND LIST returned %q", v.Kind)
+	}
+	known := make(map[string]bool, len(v.Elems))
+	for _, e := range v.Elems {
+		known[strings.ToLower(string(e.Str))] = true
+	}
+	return func(cmd string) bool { return known[cmd] }, nil
+}
+
+// ErrNewerType is wrapped by errors for values the scratch can't hold:
+// encodings newer than any Valkey reads, such as hashes with per-field
+// expiry from Redis 7.4+ or Valkey 9 on a Valkey 8.1 scratch.
+var ErrNewerType = errors.New("the scratch can't load this value")
+
+// forScratch returns dump in a form the scratch accepts. Payloads from a
+// newer primary (through a shadow on its version) carry an RDB version
+// the scratch refuses; RDB 12 to 79 are Redis 7.4+ formats no Valkey
+// reads. Most types are written the same way in all of them, so those
+// payloads are rewritten as RDB 11, the last version both share.
+func (r *Rebuilder) forScratch(dump []byte) ([]byte, error) {
+	v := dumpfmt.Version(dump)
+	if v <= r.scratchRDB && (v < 12 || v >= 80) {
+		return dump, nil
+	}
+	out, err := dumpfmt.Downgrade(dump, 11)
+	if err != nil {
+		return nil, fmt.Errorf("%w (RDB %d, scratch writes %d): %w", ErrNewerType, v, r.scratchRDB, err)
+	}
+	return out, nil
 }
 
 func (r *Rebuilder) dropClient() {
@@ -313,9 +374,13 @@ func (r *Rebuilder) Render(ctx context.Context, key string, dump []byte, expireA
 	if expireAt >= 0 {
 		ttl, abs = strconv.FormatInt(expireAt, 10), []string{"ABSTTL"}
 	}
+	payload, err := r.forScratch(dump)
+	if err != nil {
+		return Value{}, err
+	}
 	replies, err := c.Pipeline([][]string{
 		{"FLUSHALL", "SYNC"},
-		append([]string{"RESTORE", key, ttl, string(dump)}, abs...),
+		append([]string{"RESTORE", key, ttl, string(payload)}, abs...),
 		{"TYPE", key},
 	})
 	if err != nil {

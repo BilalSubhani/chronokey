@@ -53,6 +53,10 @@ view, then open a `cart:` key and drag along its timeline.
    (`CHRONOKEY_RETAIN`, 7 days by default). Every setting is listed in
    [Configuration](/reference/configuration/).
 
+   For Redis 7.4 and later or Valkey 9, also set `SHADOW_IMAGE` and
+   `SHADOW_SERVER` to the primary's image, say `redis:8.2` and
+   `redis-server`. See [Supported versions](/supported-versions/).
+
 3. Start it:
 
    ```sh

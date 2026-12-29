@@ -35,12 +35,15 @@ services:
 
   # A replica of the primary, fed through Chronokey. Dedicated: its data
   # is replaced. No ports published; only Chronokey talks to it.
+  # It must load the primary's snapshots: for Redis 7.4+ or Valkey 9,
+  # run it on the primary's image, e.g. SHADOW_IMAGE=redis:8.2
+  # SHADOW_SERVER=redis-server.
   shadow:
-    image: valkey/valkey:8.1
+    image: ${SHADOW_IMAGE:-valkey/valkey:8.1}
     restart: unless-stopped
-    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    command: ["${SHADOW_SERVER:-valkey-server}", "--save", "", "--appendonly", "no"]
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ["CMD-SHELL", "valkey-cli ping || redis-cli ping"]
       interval: 5s
       retries: 10
 
