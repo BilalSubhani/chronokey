@@ -38,7 +38,7 @@ func TestDecide(t *testing.T) {
 		{"module type (no readable form)", val(nil, -1), val(nil, -1), Restore},
 	} {
 		it := Item{Target: tt.target, Current: tt.current}
-		decide(&it, now)
+		decide(&it, now, 0)
 		if it.Action != tt.want {
 			t.Errorf("%s: %s, want %s", tt.name, it.Action, tt.want)
 		}
@@ -66,6 +66,28 @@ func TestPrimaryFor(t *testing.T) {
 		if p.rdb != tt.rdb || p.noExpireTime != tt.pttl {
 			t.Errorf("%s %s: rdb %d, PTTL %v; want %d, %v", tt.server, tt.version, p.rdb, p.noExpireTime, tt.rdb, tt.pttl)
 		}
+	}
+}
+
+// On Redis 6.x the current expiry comes from PTTL, a few ms off the
+// target even right after restoring it: within the slack it's the same.
+func TestDecideExpirySlack(t *testing.T) {
+	v := func(exp int64) *reconstruct.Value {
+		return &reconstruct.Value{Exists: true, Type: "string", Data: "x", ExpireAt: exp}
+	}
+	it := Item{Target: v(50_000), Current: v(50_004)}
+	decide(&it, 1000, 1000)
+	if it.Action != None {
+		t.Errorf("4 ms apart with 1 s of slack: %s, want none", it.Action)
+	}
+	decide(&it, 1000, 0)
+	if it.Action != Restore {
+		t.Errorf("4 ms apart with no slack: %s, want restore", it.Action)
+	}
+	it = Item{Target: v(50_000), Current: v(-1)}
+	decide(&it, 1000, 1000)
+	if it.Action != Restore {
+		t.Errorf("expiry removed: %s, want restore", it.Action)
 	}
 }
 

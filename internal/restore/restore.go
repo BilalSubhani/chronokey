@@ -183,7 +183,7 @@ func (r *Restorer) Preview(ctx context.Context, req Request) (*Plan, error) {
 		if it.Action == Skip {
 			continue
 		}
-		decide(it, now)
+		decide(it, now, prim.expirySlack())
 		if it.Action == Restore {
 			// Values come from the shadow (Valkey 8.1); an older primary
 			// gets them rewritten in its own RDB version.
@@ -210,7 +210,9 @@ func (r *Restorer) Preview(ctx context.Context, req Request) (*Plan, error) {
 
 // decide sets the action for an item whose target value is known. now is
 // Unix ms.
-func decide(it *Item, now int64) {
+// slack is how far apart the current and target expiry may be and still
+// count as the same (see primary.expirySlack).
+func decide(it *Item, now, slack int64) {
 	t, c := it.Target, it.Current
 	switch {
 	case !t.Exists && c == nil:
@@ -224,7 +226,7 @@ func decide(it *Item, now int64) {
 		} else {
 			it.Action, it.Reason = Delete, "its expiry time has passed since"
 		}
-	case c != nil && c.Type == t.Type && c.ExpireAt == t.ExpireAt && reflect.DeepEqual(c.Data, t.Data) && t.Data != nil:
+	case c != nil && c.Type == t.Type && sameExpiry(c.ExpireAt, t.ExpireAt, slack) && reflect.DeepEqual(c.Data, t.Data) && t.Data != nil:
 		it.Action, it.Reason = None, "already has that value"
 	default:
 		it.Action = Restore
@@ -406,6 +408,12 @@ type current struct {
 	expireAt int64
 }
 
+// sameExpiry compares two expiry times (-1: none), allowing slack ms.
+func sameExpiry(a, b, slack int64) bool {
+	d := a - b
+	return (a < 0) == (b < 0) && d <= slack && -d <= slack
+}
+
 // fingerprint identifies a current value, to notice it changing between
 // the preview and the restore.
 type fingerprint struct {
@@ -424,9 +432,7 @@ func (c current) fingerprint() fingerprint {
 // same compares two fingerprints, letting expiry times differ by up to
 // slack milliseconds.
 func (f fingerprint) same(g fingerprint, slack int64) bool {
-	d := f.expireAt - g.expireAt
-	return f.exists == g.exists && f.dump == g.dump &&
-		(f.expireAt < 0) == (g.expireAt < 0) && d <= slack && -d <= slack
+	return f.exists == g.exists && f.dump == g.dump && sameExpiry(f.expireAt, g.expireAt, slack)
 }
 
 func readCurrent(c *repl.Client, keys []string, prim primary) ([]current, error) {
