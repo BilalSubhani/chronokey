@@ -40,6 +40,11 @@ type Config struct {
 	// in bytes (0: no cap). A command with larger arguments is stored
 	// without them, and a larger value keeps only its size and hash.
 	MaxValue int
+	// CanReplay, if set, says whether the scratch can run a command (by
+	// lower-case name). Changes made with other commands, say ones newer
+	// than the scratch, get a checkpoint right after them instead of being
+	// replayed on rebuild.
+	CanReplay func(cmd string) bool
 	// Retention, if set, removes history older than it says, in the
 	// background.
 	Retention *Retention
@@ -119,6 +124,7 @@ func Run(ctx context.Context, cfg Config) error {
 			return err
 		}
 		rec.paused = cfg.Paused
+		rec.canReplay = cfg.CanReplay
 		st.rec = rec
 		if cfg.Retention != nil {
 			sctx, stop := context.WithCancel(ctx)
@@ -190,6 +196,11 @@ func runOnce(ctx context.Context, cfg Config, st *state) (synced bool, err error
 	}
 	defer rp.Close()
 
+	if cfg.Shadow != nil {
+		if err := checkShadow(ctx, *cfg.Shadow, rp); err != nil {
+			return false, err
+		}
+	}
 	table, err := loadTable(ctx, cfg, rp)
 	if err != nil {
 		return false, err

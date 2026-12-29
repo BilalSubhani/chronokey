@@ -37,6 +37,7 @@ Copy [template.md](template.md) and use the next number.
 | [0027](0027-checkpoint-big-keys-less-often.md) | Checkpoint big keys less often | Accepted |
 | [0028](0028-ui-redesign.md) | UI redesign: one gutter, a phone layout, styled native selects | Accepted |
 | [0029](0029-older-redis-primaries.md) | Record Redis 6.0 to 7.0 primaries with the Valkey 8.1 shadow | Accepted |
+| [0030](0030-newer-redis-and-valkey.md) | Record Redis 7.4+ and Valkey 9 with a shadow on the primary's image | Accepted |
 
 Still to record, each when its milestone starts: SQLite for
 settings, the frontend stack, Astro Starlight docs, supported targets, testing, CI/CD,

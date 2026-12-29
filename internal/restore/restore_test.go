@@ -55,11 +55,11 @@ func TestPrimaryFor(t *testing.T) {
 		{"redis", "6.2.14", 9, true},
 		{"redis", "7.0.15", 10, false},
 		{"redis", "7.2.5", 11, false},
-		{"redis", "7.4.1", 12, false},
-		{"redis", "8.0.2", 12, false},
+		{"redis", "7.4.1", -1, false},
+		{"redis", "8.0.2", -1, false},
 		{"valkey", "7.2.8", 11, false},
 		{"valkey", "8.1.1", 11, false},
-		{"valkey", "9.0.0", 80, false},
+		{"valkey", "9.0.0", -1, false},
 		{"", "garbage", -1, false},
 	} {
 		p := primaryFor(tt.server, tt.version)

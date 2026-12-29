@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -77,6 +78,8 @@ type recorder struct {
 	keep  func(key string) bool // nil: every key
 	// maxValue caps stored arguments and DUMP payloads, in bytes; 0: none.
 	maxValue int
+	// canReplay, if set, says which commands the scratch can run.
+	canReplay func(cmd string) bool
 	// paused, if it returns true, stops storing; isPaused remembers that a
 	// pause barrier was written.
 	paused   func() bool
@@ -197,6 +200,26 @@ func (r *recorder) capArgs(changes []parse.Change) []parse.Change {
 	return out
 }
 
+// markUnreplayable marks changes made with commands the scratch can't run
+// as not replayable, so the key gets a checkpoint right after them.
+func (r *recorder) markUnreplayable(changes []parse.Change) []parse.Change {
+	var out []parse.Change
+	for i, c := range changes {
+		name, _, _ := strings.Cut(c.Cmd, " ")
+		if !c.Replayable || r.canReplay(strings.ToLower(name)) {
+			continue
+		}
+		if out == nil {
+			out = append([]parse.Change(nil), changes...) // don't change the caller's
+		}
+		out[i].Replayable = false
+	}
+	if out == nil {
+		return changes
+	}
+	return out
+}
+
 // maxQueue bounds how many units are batched before they are processed.
 const maxQueue = 1000
 
@@ -208,6 +231,9 @@ func (r *recorder) add(changes []parse.Change, prevSafe, off int64, raw []byte) 
 	}
 	if r.maxValue > 0 {
 		changes = r.capArgs(changes)
+	}
+	if r.canReplay != nil {
+		changes = r.markUnreplayable(changes)
 	}
 	u := queuedUnit{changes: changes, prevSafe: prevSafe, off: off, rawStart: len(r.raw), rawN: len(raw)}
 	for _, c := range changes {
